@@ -1,0 +1,26 @@
+{
+  "name": "allure-portal-hub-ci",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "publish-report": "node ci/publish.mjs",
+    "test": "node --test \"test/unit/*.test.mjs\"",
+    "test:integration": "node test/integration/storage.mjs",
+    "test:containers": "node test/integration/containers.mjs",
+    "format": "prettier --write \"**/*.{js,mjs,css}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,css}\""
+  },
+  "dependencies": {
+    "@allurereport/ci": "3.22.1",
+    "allure": "3.22.1"
+  },
+  "overrides": {
+    "dompurify": "3.4.17"
+  },
+  "devDependencies": {
+    "prettier": "3.9.10"
+  }
+}

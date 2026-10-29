@@ -1,0 +1,22 @@
+# Consumer repository example. Replace the publisher repository and pin its commit.
+name: Tests and Allure
+on: [push, pull_request]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      # The project must configure allure-playwright as a reporter.
+      - run: npx playwright test
+      - name: Publish Allure and update the PR summary
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: https://git.example.com/infra/allure-portal-hub@PINNED_COMMIT
+        with:
+          token: ${{ secrets.ALLURE_TOKEN }}
+          gitea-token: ${{ secrets.ALLURE_GITEA_TOKEN }}
+          results: allure-results
