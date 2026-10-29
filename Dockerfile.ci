@@ -1,0 +1,7 @@
+FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
+WORKDIR /opt/allure-portal-hub
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev
+COPY ci ./ci
+WORKDIR /workspace
+ENTRYPOINT ["node", "/opt/allure-portal-hub/ci/publish.mjs"]

@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.cache
+.local
+data
+dist
+*.exe
+node_modules
+.idea
+allure-report
+allure-results

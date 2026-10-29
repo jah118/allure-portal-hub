@@ -1,0 +1,56 @@
+services:
+  portal:
+    build: .
+    environment:
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      STORAGE_BOOTSTRAP_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
+      STORAGE_URL: http://storage:3000
+      BASE_URL: ${BASE_URL:-http://localhost:8080}
+      REPORT_BASE_URL: ${REPORT_BASE_URL:-http://localhost:8081}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-}
+      RECONCILE_INTERVAL: ${RECONCILE_INTERVAL:-}
+      RECONCILE_TIMEOUT: ${RECONCILE_TIMEOUT:-}
+      RECONCILE_ITEM_TIMEOUT: ${RECONCILE_ITEM_TIMEOUT:-}
+      DRAFT_TTL: ${DRAFT_TTL:-}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-}
+      SESSION_TTL: ${SESSION_TTL:-}
+    stop_grace_period: ${SHUTDOWN_TIMEOUT:-20s}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - portal-data:/data
+    depends_on:
+      storage:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, allure-portal-hub, -healthcheck]
+      interval: 30s
+      timeout: 6s
+      start_period: 20s
+    restart: unless-stopped
+  storage:
+    image: allure/allure-report-storage:v1.1.2@sha256:4ac7c5b771fc5c3773871d10b0a354cda63e137097bd05c43dee796a543a1b8b
+    environment:
+      ACCESS_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
+      SECRET: ${STORAGE_SIGNING_SECRET:?Set STORAGE_SIGNING_SECRET in .env}
+      PUBLIC_URL: ${REPORT_BASE_URL:-http://localhost:8081}
+      DATABASE_PATH: /data/reports.sqlite
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: 3000
+      REPORT_RETENTION_MAX_REPORTS_PER_BRANCH: ${REPORT_RETENTION_MAX_REPORTS_PER_BRANCH:-100}
+    volumes:
+      - report-data:/data
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+    restart: unless-stopped
+volumes:
+  portal-data:
+  report-data:
