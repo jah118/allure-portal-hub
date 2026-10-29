@@ -27,3 +27,4 @@ go.work.sum
 /.local
 /node_modules
 /.idea
+data/portal.sqlite
