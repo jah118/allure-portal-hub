@@ -1,5 +1,6 @@
 services:
   portal:
+    image: ${PORTAL_IMAGE:-allure-portal-hub:local}
     build: .
     environment:
       ADMIN_USER: ${ADMIN_USER:-admin}
@@ -33,6 +34,7 @@ services:
       start_period: 20s
     restart: unless-stopped
   storage:
+    platform: linux/amd64
     image: allure/allure-report-storage:v1.1.2@sha256:4ac7c5b771fc5c3773871d10b0a354cda63e137097bd05c43dee796a543a1b8b
     environment:
       ACCESS_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
