@@ -1,0 +1,110 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "ignorePaths": ["**/node_modules/**"],
+  "ignoreDeps": [
+    "https://git.example.com/infra/allure-portal-hub",
+    "ghcr.io/jah118/allure-portal-hub-ci"
+  ],
+  "timezone": "Europe/Copenhagen",
+  "schedule": ["before 9am on monday"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 0,
+  "automerge": false,
+  "postUpdateOptions": ["gomodTidy"],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"],
+    "prConcurrentLimit": 0,
+    "labels": ["security"]
+  },
+  "github-actions": {
+    "managerFilePatterns": ["/^docs/examples/(github|gitea)-actions\\.ya?ml$/"]
+  },
+  "woodpecker": {
+    "managerFilePatterns": ["/^docs/examples/woodpecker\\.ya?ml$/"]
+  },
+  "customManagers": [
+    {
+      "description": "Inline Go tool versions: go run/go:generate/Makefile pins",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)Makefile$/",
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^internal/api/api\\.go$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9.-]+\\.[a-z]+/[\\w./-]+?)/cmd/[\\w-]+@(?<currentValue>v[\\w.+-]+)"
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "description": "Container image pins in the container integration test",
+      "customType": "regex",
+      "managerFilePatterns": ["/^test/integration/.+\\.mjs$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "groupName": "Go modules",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "groupName": "npm dependencies",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "groupName": "container images",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "groupName": "GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "groupName": "Go tools",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["go"],
+      "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "description": "Go toolchain: go.mod and the golang build image move together",
+      "groupName": "Go toolchain",
+      "matchPackageNames": ["go", "golang"]
+    },
+    {
+      "description": "Node runtime: setup-node, Dockerfile.ci, composite action and examples move together",
+      "groupName": "Node.js runtime",
+      "matchPackageNames": ["node"]
+    },
+    {
+      "groupName": "Allure",
+      "matchPackageNames": ["allure", "@allurereport/ci"]
+    },
+    {
+      "description": "Storage upgrades need the compatibility suite and a separate review",
+      "matchPackageNames": ["allure/allure-report-storage"],
+      "groupName": null,
+      "separateMinorPatch": true
+    },
+    {
+      "matchPackageNames": ["github.com/oapi-codegen/oapi-codegen/v2"],
+      "prBodyNotes": [
+        "Regenerate with `make openapi` and commit `internal/api/api.gen.go`; CI fails on stale generated code."
+      ]
+    }
+  ]
+}
