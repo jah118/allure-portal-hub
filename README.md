@@ -145,6 +145,51 @@ recorded in the portal.
 CLI publication. That action renders comments and quality-gate checks; it does not generate or host reports. The Gitea
 helper reuses its upstream summary-rendering packages because the official action calls GitHub-specific APIs.
 
+### Publish from a local machine
+
+`ci/local.mjs` runs the same helper outside CI. It takes the repository from the checkout's `origin` remote (https,
+`git@host:owner/repo` or `ssh://` forms) and the branch and commit from `HEAD`, so any local repository can publish
+without CI variables. Java and other test runtimes are only needed to produce `allure-results`; generation uses the
+pinned Allure CLI from this checkout.
+
+1. In this repository run `npm ci --ignore-scripts` once.
+2. Create a project and token in the portal. A local hub token publishes to `http://localhost:8081`. Local runs share
+   branch history and retention with CI, so consider a separate project for experiments.
+3. Run the tests in the other repository, then publish from that repository's directory:
+
+```sh
+# bash / Git Bash
+export ALLURE_TOKEN=ars1....
+mvn test                                   # or ./gradlew test, dotnet test, pytest --alluredir=allure-results
+node ~/allure-portal-hub/ci/local.mjs target/allure-results
+```
+
+```powershell
+# PowerShell
+$env:ALLURE_TOKEN = "ars1...."
+node $HOME\allure-portal-hub\ci\local.mjs build\allure-results
+```
+
+| Test stack                                   | Default results directory                        |
+|----------------------------------------------|--------------------------------------------------|
+| Maven with `allure-junit5` / `allure-testng` | `target/allure-results`                          |
+| Gradle with the `io.qameta.allure` plugin    | `build/allure-results`                           |
+| .NET with `Allure.NUnit` / `Allure.Xunit`    | `bin/<Configuration>/<framework>/allure-results` |
+| Python with `allure-pytest`                  | the `--alluredir` value                          |
+| Playwright with `allure-playwright`          | `allure-results`                                 |
+
+Several result directories can be passed together, for example a multi-module Maven build. The helper's variables
+apply, and these optional overrides fill the values git cannot provide:
+
+| Variable                              | Use                                                                                  |
+|---------------------------------------|--------------------------------------------------------------------------------------|
+| `GITHUB_SERVER_URL`                   | Forge web origin; defaults to `https://<remote host>`, set it for plain-http forges  |
+| `GITHUB_REPOSITORY`                   | `owner/repo` when the remote path has subgroups or differs from the forge repository |
+| `GITHUB_REF_NAME`                     | Branch name; required on a detached `HEAD`                                           |
+| `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `GITEA_TOKEN` to comment       |
+
+[The shell example](docs/examples/local-publish.sh) wraps these steps for reuse in other repositories.
+
 ### Portable CI artifacts
 
 For offline sharing, run a second generation step
