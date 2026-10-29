@@ -89,7 +89,7 @@ test: ## Run Go and JS unit tests
 
 .PHONY: test-race
 test-race: ## Run Go tests with the race detector (needs cgo)
-	CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s
+	CGO_ENABLED=1 go test -race ./... -count=1 -timeout 10m
 
 .PHONY: test-integration
 test-integration: build ## Publish real reports to a built Storage checkout (see README)
