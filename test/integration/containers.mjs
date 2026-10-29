@@ -1,0 +1,440 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createReportContext } from "@allurereport/ci/report-context";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const local = join(root, ".local");
+await mkdir(local, { recursive: true });
+const dir = await mkdtemp(join(local, "containers-"));
+const project = `allure-test-${randomUUID().slice(0, 8)}`;
+const image = `${project}-publisher`,
+  gitea = `${project}-gitea`,
+  gitProxy = `${project}-git-proxy`;
+const giteaImage =
+  "gitea/gitea@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504";
+const caddyImage =
+  "caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f";
+const availablePort = () =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+  });
+const [portalPort, reportPort, giteaPort] = await Promise.all([
+  availablePort(),
+  availablePort(),
+  availablePort(),
+]);
+const portal = `http://127.0.0.1:${portalPort}`,
+  reports = `http://127.0.0.1:${reportPort}`;
+const publishingOrigin = "http://portal:8081";
+const gitHost = `http://${gitProxy}/forge`,
+  gitLocal = `http://127.0.0.1:${giteaPort}/forge`;
+const password = randomUUID();
+const compose = [
+  "compose",
+  "-p",
+  project,
+  "--env-file",
+  join(dir, "compose.env"),
+  "-f",
+  join(root, "compose.yaml"),
+  "-f",
+  join(dir, "override.yaml"),
+];
+const output = [];
+
+async function docker(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("docker", args, {
+      cwd: root,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let text = "";
+    child.stdout.on("data", (b) => (text += b));
+    child.stderr.on("data", (b) => (text += b));
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      output.push(text);
+      if (code !== 0) reject(new Error(`Docker ${args[0]} failed:\n${text.slice(-8000)}`));
+      else resolve(text.trim());
+    });
+  });
+}
+
+async function ready(url) {
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(1000) })).ok) return;
+    } catch {}
+    await sleep(500);
+  }
+  throw new Error(`Not ready: ${url}`);
+}
+
+async function json(url, options = {}) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+  assert.ok(
+    res.ok,
+    `${options.method || "GET"} ${url}: HTTP ${res.status} ${await res.clone().text()}`,
+  );
+  return res.json();
+}
+
+let cookie, csrf, token, gitToken;
+const admin = (method, body) => ({
+  method,
+  headers: {
+    Cookie: cookie,
+    Origin: portal,
+    "X-CSRF-Token": csrf,
+    "Content-Type": "application/json",
+  },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+const git = (method, body) => ({
+  method,
+  headers: { Authorization: `token ${gitToken}`, "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+try {
+  await writeFile(
+    join(dir, "compose.env"),
+    `ADMIN_PASSWORD=${password}\nSTORAGE_BOOTSTRAP_TOKEN=${randomUUID()}\nSTORAGE_SIGNING_SECRET=${randomUUID()}\nBASE_URL=${portal}\nREPORT_BASE_URL=${publishingOrigin}\n`,
+  );
+  await writeFile(
+    join(dir, "override.yaml"),
+    `services:\n  portal:\n    ports: !override\n      - "127.0.0.1:${portalPort}:8080"\n      - "127.0.0.1:${reportPort}:8081"\n`,
+  );
+  console.log("Building and starting the actual Compose services and CI image…");
+  await Promise.all([
+    docker([...compose, "up", "-d", "--build", "--wait", "--wait-timeout", "120"]),
+    docker(["build", "-f", "Dockerfile.ci", "-t", image, "."]),
+  ]);
+  await ready(`${portal}/healthz`);
+  const login = await fetch(`${portal}/login`, {
+    method: "POST",
+    headers: { Origin: portal, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: "admin", password }),
+    redirect: "manual",
+  });
+  assert.equal(login.status, 303);
+  cookie = login.headers.get("set-cookie").split(";")[0];
+  const adminSession = await json(`${portal}/api/v1/session`, { headers: { Cookie: cookie } });
+  csrf = adminSession.csrf;
+  const developer = await json(
+    `${portal}/api/v1/admin/users`,
+    admin("POST", {
+      username: "developer",
+      password,
+      role: "developer",
+      enabled: true,
+    }),
+  );
+  const devLogin = await fetch(`${portal}/login`, {
+    method: "POST",
+    headers: { Origin: portal, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: "developer", password }),
+    redirect: "manual",
+  });
+  assert.equal(devLogin.status, 303);
+  const devCookie = devLogin.headers.get("set-cookie").split(";")[0],
+    devSession = await json(`${portal}/api/v1/session`, { headers: { Cookie: devCookie } });
+  const devHeaders = {
+    Cookie: devCookie,
+    Origin: portal,
+    "X-CSRF-Token": devSession.csrf,
+    "Content-Type": "application/json",
+  };
+  const devProject = await json(`${portal}/api/v1/admin/projects`, {
+    method: "POST",
+    headers: devHeaders,
+    body: JSON.stringify({
+      slug: "developer-owned",
+      name: "Developer project",
+      defaultBranch: "main",
+      ownerId: adminSession.user.id,
+    }),
+  });
+  assert.equal(
+    devProject.ownerId,
+    developer.id,
+    "developers cannot assign ownership to another user",
+  );
+  await json(
+    `${portal}/api/v1/admin/projects`,
+    admin("POST", {
+      slug: "containers",
+      name: "Container smoke test",
+      defaultBranch: "main",
+      enabled: true,
+    }),
+  );
+  assert.equal(
+    (
+      await fetch(`${portal}/api/v1/admin/projects/containers`, {
+        method: "PUT",
+        headers: devHeaders,
+        body: JSON.stringify({ name: "Unauthorized edit" }),
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await fetch(`${portal}/api/v1/admin/users`, { headers: devHeaders })).status, 403);
+  await json(
+    `${portal}/api/v1/admin/users/${developer.id}`,
+    admin("PUT", {
+      username: "developer",
+      role: "developer",
+      enabled: false,
+    }),
+  );
+  assert.equal(
+    (await fetch(`${portal}/api/v1/session`, { headers: { Cookie: devCookie } })).status,
+    401,
+  );
+  token = (
+    await json(
+      `${portal}/api/v1/admin/projects/containers/tokens`,
+      admin("POST", { name: "Real CI container" }),
+    )
+  ).token;
+  console.log("Starting a disposable Gitea instance with a URL prefix…");
+  await docker([
+    "run",
+    "-d",
+    "--name",
+    gitea,
+    "--network",
+    `${project}_default`,
+    "-e",
+    "GITEA__database__DB_TYPE=sqlite3",
+    "-e",
+    "GITEA__security__INSTALL_LOCK=true",
+    "-e",
+    "GITEA__service__DISABLE_REGISTRATION=true",
+    "-e",
+    `GITEA__server__ROOT_URL=${gitHost}/`,
+    giteaImage,
+  ]);
+  await writeFile(
+    join(dir, "Caddyfile"),
+    `:80 {\n handle_path /forge/* {\n  reverse_proxy ${gitea}:3000\n }\n}\n`,
+  );
+  await docker([
+    "run",
+    "-d",
+    "--name",
+    gitProxy,
+    "--network",
+    `${project}_default`,
+    "-p",
+    `127.0.0.1:${giteaPort}:80`,
+    "--mount",
+    `type=bind,source=${join(dir, "Caddyfile")},target=/etc/caddy/Caddyfile,readonly`,
+    caddyImage,
+  ]);
+  await ready(`${gitLocal}/api/v1/version`);
+  await docker([
+    "exec",
+    "--user",
+    "git",
+    gitea,
+    "gitea",
+    "admin",
+    "user",
+    "create",
+    "--config",
+    "/data/gitea/conf/app.ini",
+    "--username",
+    "ci-bot",
+    "--password",
+    password,
+    "--email",
+    "ci@example.test",
+    "--admin",
+    "--must-change-password=false",
+  ]);
+  const basic = "Basic " + Buffer.from(`ci-bot:${password}`).toString("base64");
+  const created = await json(`${gitLocal}/api/v1/users/ci-bot/tokens`, {
+    method: "POST",
+    headers: { Authorization: basic, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "ci-comments", scopes: ["all"] }),
+  });
+  gitToken = created.sha1;
+  await json(
+    `${gitLocal}/api/v1/user/repos`,
+    git("POST", {
+      name: "app",
+      private: true,
+      auto_init: true,
+      default_branch: "main",
+    }),
+  );
+  await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/branches`,
+    git("POST", {
+      new_branch_name: "feature/pr",
+      old_branch_name: "main",
+    }),
+  );
+  await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/contents/change.txt`,
+    git("POST", {
+      branch: "feature/pr",
+      content: Buffer.from("test change").toString("base64"),
+      message: "Test PR",
+    }),
+  );
+  const pr = await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/pulls`,
+    git("POST", {
+      head: "feature/pr",
+      base: "main",
+      title: "CI smoke test",
+    }),
+  );
+  const commentCredential = await json(`${gitLocal}/api/v1/users/ci-bot/tokens`, {
+    method: "POST",
+    headers: { Authorization: basic, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "limited-ci-comments", scopes: ["read:user", "write:issue"] }),
+  });
+  gitToken = commentCredential.sha1;
+  const workspace = join(dir, "workspace"),
+    results = join(workspace, "allure-results");
+  await mkdir(results, { recursive: true });
+  await writeFile(
+    join(results, "fixture-result.json"),
+    JSON.stringify({
+      uuid: randomUUID(),
+      name: "Container publication",
+      historyId: "container-fixture",
+      fullName: "container.fixture",
+      status: "failed",
+      stage: "finished",
+      start: Date.now(),
+      stop: Date.now() + 10,
+      attachments: [
+        { name: "log", source: "fixture-attachment.txt", type: "text/plain" },
+        {
+          name: "empty log",
+          source: "empty-attachment.txt",
+          type: "text/plain",
+        },
+      ],
+    }),
+  );
+  await writeFile(join(results, "fixture-attachment.txt"), "Container attachment");
+  await writeFile(join(results, "empty-attachment.txt"), "");
+
+  async function publish(provider, branch, prNumber = "") {
+    const vars = { ALLURE_TOKEN: token, GITEA_TOKEN: gitToken };
+    if (provider === "woodpecker")
+      Object.assign(vars, {
+        CI_PIPELINE_NUMBER: "42",
+        CI_PIPELINE_URL: `${gitHost}/ci-bot/app/actions/runs/42`,
+        CI_REPO: "ci-bot/app",
+        CI_REPO_URL: `${gitHost}/ci-bot/app`,
+        CI_COMMIT_BRANCH: prNumber ? "main" : branch,
+        CI_COMMIT_SOURCE_BRANCH: branch,
+        CI_COMMIT_TARGET_BRANCH: prNumber ? "main" : "",
+        CI_COMMIT_PULL_REQUEST: prNumber,
+      });
+    else
+      Object.assign(vars, {
+        GITEA_REPOSITORY: "ci-bot/app",
+        GITEA_SERVER_URL: gitHost,
+        GITEA_RUN_ID: "43",
+        GITEA_RUN_NUMBER: "43",
+        GITEA_HEAD_REF: branch,
+        GITEA_BASE_REF: "main",
+        GITEA_PR_NUMBER: prNumber,
+      });
+    const envFile = join(dir, "publisher.env");
+    await writeFile(
+      envFile,
+      Object.entries(vars)
+        .map(([k, v]) => `${k}=${v}`)
+        .join("\n"),
+    );
+    await docker([
+      "run",
+      "--rm",
+      "--network",
+      `${project}_default`,
+      "--env-file",
+      envFile,
+      "--mount",
+      `type=bind,source=${workspace},target=/workspace`,
+      image,
+    ]);
+    const context = await createReportContext(join(workspace, "allure-report")),
+      summary = context.reports.find((r) => r.published);
+    assert.ok(summary);
+    assert.equal(summary.stats.failed, 1);
+    const remote = new URL(summary.remoteHref);
+    assert.equal(remote.origin, publishingOrigin);
+    const html = await fetch(reports + remote.pathname);
+    assert.equal(html.status, 200);
+    return remote.pathname.split("/")[1];
+  }
+
+  console.log("Publishing from the CI container with both runner environments…");
+  await publish("woodpecker", "main");
+  const reportId = await publish("woodpecker", "feature/pr", String(pr.number));
+  let comments = await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/issues/${pr.number}/comments`,
+    git("GET"),
+  );
+  assert.equal(comments.length, 1);
+  const commentId = comments[0].id;
+  assert.match(comments[0].body, /<!-- allure-portal-hub-report-summary -->/);
+  await publish("gitea", "feature/pr", String(pr.number));
+  comments = await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/issues/${pr.number}/comments`,
+    git("GET"),
+  );
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0].id, commentId);
+  const projectRuns = await json(`${portal}/api/v1/projects/containers/reports`);
+  assert.equal(projectRuns.length, 3);
+  assert.equal(projectRuns[0].metadata.prNumber, String(pr.number));
+  await docker([...compose, "restart", "portal"]);
+  await ready(`${portal}/healthz`);
+  assert.equal((await fetch(`${reports}/${reportId}/awesome/index.html`)).status, 200);
+  const credentials = await json(`${portal}/api/v1/admin/projects/containers/tokens`, admin("GET"));
+  await json(
+    `${portal}/api/v1/admin/projects/containers/tokens/${credentials[0].id}`,
+    admin("DELETE"),
+  );
+  assert.equal(
+    (await fetch(`${reports}/api/history`, { headers: { Authorization: `Bearer ${token}` } }))
+      .status,
+    401,
+  );
+  console.log(
+    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea publication, real Gitea PR comments under /forge with scoped credentials, restart and revocation.",
+  );
+} catch (error) {
+  for (const name of [gitea, gitProxy])
+    await docker(["logs", "--tail", "25", name]).catch(() => {});
+  console.error(output.slice(-3).join("\n").slice(-10000));
+  throw error;
+} finally {
+  await docker(["rm", "-f", "-v", gitProxy]).catch(() => {});
+  await docker(["rm", "-f", "-v", gitea]).catch(() => {});
+  await docker([...compose, "down", "-v", "--remove-orphans"]).catch(console.error);
+  await docker(["image", "rm", image, `${project}-portal`]).catch(() => {});
+  assert.ok(dir.startsWith(local + "/containers-") || dir.startsWith(local + "\\containers-"));
+  await rm(dir, { recursive: true, force: true });
+}
