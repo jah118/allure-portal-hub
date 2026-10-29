@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -42,7 +43,7 @@ func TestPasswordSaltAndVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	firstParts, secondParts := strings.Split(first, "$"), strings.Split(second, "$")
-	if len(firstParts) != 4 || firstParts[0] != "pbkdf2-sha256" || firstParts[1] != "600000" {
+	if len(firstParts) != 4 || firstParts[0] != "pbkdf2-sha256" || firstParts[1] != strconv.Itoa(newPasswordIterations) {
 		t.Fatal("password encoding does not identify its algorithm and work factor")
 	}
 	if firstParts[2] == secondParts[2] || firstParts[3] == secondParts[3] {
