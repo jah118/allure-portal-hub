@@ -85,7 +85,13 @@ test("Gitea comments preserve the installation subpath and ignore somebody else'
         json: async () =>
           url.endsWith("/user")
             ? { id: 7 }
-            : [{ id: 9, user: { id: 8 }, body: "<!-- allure-portal-hub-report-summary -->\nOther author" }],
+            : [
+                {
+                  id: 9,
+                  user: { id: 8 },
+                  body: "<!-- allure-portal-hub-report-summary -->\nOther author",
+                },
+              ],
       };
     },
   });
