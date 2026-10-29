@@ -1,0 +1,12 @@
+{{define "content"}}
+<section class="narrow">
+  <div class="eyebrow">WORKSPACE ACCESS</div>
+  <h1>Welcome back.</h1>
+  <p class="muted">Sign in to manage projects and publishing credentials.</p>
+  <form method="post" action="/login" class="panel stack">
+    <label>Username<input name="username" autocomplete="username" required autofocus maxlength="64"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+    <button>Sign in</button>
+  </form>
+</section>
+{{end}}

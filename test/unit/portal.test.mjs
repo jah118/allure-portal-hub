@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+const source = await readFile(
+  new URL("../../internal/portal/web/static/page.js", import.meta.url),
+  "utf8",
+);
+
+test("muted text has readable contrast on page, panel and table backgrounds", async () => {
+  const css = await readFile(
+    new URL("../../internal/portal/web/static/style.css", import.meta.url),
+    "utf8",
+  );
+  const color = (name) => css.match(new RegExp(`--${name}:\\s*(#[a-f0-9]+)`, "i"))[1];
+  const luminance = (hex) => {
+    if (hex.length === 4) hex = "#" + [...hex.slice(1)].map((v) => v + v).join("");
+    const channels = hex
+      .slice(1)
+      .match(/../g)
+      .map((v) => parseInt(v, 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return channels.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  };
+  for (const background of [color("bg"), color("paper"), "#fafbfe"]) {
+    const a = luminance(color("muted")),
+      b = luminance(background);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 4.5, `Muted text on ${background}: ${ratio.toFixed(2)}:1`);
+  }
+});
+
+test("destructive forms submit only after confirmation; ordinary saves need none", () => {
+  for (const [message, accepted, prevented] of [
+    ["Revoke token?", false, true],
+    ["Delete project?", true, false],
+    ["", false, false],
+  ]) {
+    let handler,
+      cancelled = false,
+      prompts = 0;
+    runInNewContext(source, {
+      document: {
+        addEventListener: (type, fn) => {
+          if (type === "submit") handler = fn;
+        },
+        getElementById: () => null,
+        querySelectorAll: () => [],
+      },
+      window: {
+        confirm: (text) => {
+          assert.equal(text, message);
+          prompts++;
+          return accepted;
+        },
+      },
+    });
+    handler({
+      target: { dataset: { confirm: message } },
+      preventDefault: () => {
+        cancelled = true;
+      },
+    });
+    assert.equal(cancelled, prevented);
+    assert.equal(prompts, message ? 1 : 0);
+  }
+});
+
+test("pending project cards retry failures and disappear only after deletion completes", async () => {
+  const replies = [new Error("offline"), { status: 500 }, { status: 200 }, { status: 404 }];
+  const timers = [];
+  let removed = false;
+  const card = {
+    dataset: { deleting: "sample" },
+    remove: () => {
+      removed = true;
+    },
+  };
+  runInNewContext(source, {
+    document: {
+      addEventListener: () => {},
+      getElementById: () => null,
+      querySelectorAll: () => [card],
+    },
+    setTimeout: (fn, delay) => {
+      assert.equal(delay, 3000);
+      timers.push(fn);
+    },
+    fetch: async (url) => {
+      assert.equal(url, "/api/v1/projects/sample");
+      const response = replies.shift();
+      if (response instanceof Error) throw response;
+      return response;
+    },
+  });
+  for (let i = 0; i < 4; i++) {
+    assert.equal(timers.length, 1);
+    await timers.shift()();
+    assert.equal(removed, i === 3);
+  }
+  assert.equal(timers.length, 0);
+});
+
+test("Latest opens an error dialog without leaving the page, and navigates on success", async () => {
+  const href = "http://portal.example/p/one/latest?branch=feature%2Fplus%2Band%26equals%3D1";
+  const api = "/api/v1/projects/one/latest?branch=feature%2Fplus%2Band%26equals%3D1";
+  for (const scenario of ["missing", "available", "network failure", "invalid response"]) {
+    const handlers = {};
+    const paragraph = { textContent: "" };
+    let opens = 0,
+      navigated,
+      prevented = false;
+    const dialog = {
+      open: false,
+      querySelector: () => paragraph,
+      showModal: () => {
+        opens++;
+      },
+    };
+    runInNewContext(source, {
+      document: {
+        addEventListener: (type, fn) => {
+          handlers[type] = fn;
+        },
+        getElementById: () => dialog,
+        querySelectorAll: () => [],
+      },
+      window: {
+        location: {
+          assign: (url) => {
+            navigated = url;
+          },
+        },
+      },
+      fetch: async (url, options) => {
+        assert.equal(url, api);
+        assert.equal(options.headers.Accept, "application/json");
+        if (scenario === "network failure") throw new Error("offline");
+        return {
+          ok: scenario === "available",
+          json: async () => {
+            if (scenario === "invalid response") throw new SyntaxError("not JSON");
+            return scenario === "available"
+              ? { url: "http://reports.example/report-one" }
+              : { error: "no published report for this branch" };
+          },
+        };
+      },
+    });
+    await handlers.click({
+      target: { closest: () => ({ href, dataset: { latest: api } }) },
+      button: 0,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    assert.ok(prevented);
+    assert.equal(opens, scenario === "available" ? 0 : 1);
+    assert.equal(
+      navigated,
+      scenario === "available" ? "http://reports.example/report-one" : undefined,
+    );
+    if (scenario !== "available")
+      assert.equal(
+        paragraph.textContent,
+        scenario === "missing"
+          ? "no published report for this branch"
+          : "Could not open the latest report. Please try again.",
+      );
+  }
+});
+
+test("direct HTML error feedback becomes a modal; modified link clicks keep browser behavior", async () => {
+  let closes = 0,
+    opens = 0,
+    handler;
+  runInNewContext(source, {
+    document: {
+      addEventListener: (type, fn) => {
+        if (type === "click") handler = fn;
+      },
+      getElementById: () => ({
+        open: true,
+        close: () => {
+          closes++;
+        },
+        showModal: () => {
+          opens++;
+        },
+      }),
+      querySelectorAll: () => [],
+    },
+    fetch: () => assert.fail("modified clicks should not fetch"),
+  });
+  assert.equal(closes, 1);
+  assert.equal(opens, 1);
+  for (const modifier of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ]) {
+    await handler({
+      target: { closest: () => ({ href: "/p/one/latest" }) },
+      button: 0,
+      ...modifier,
+      preventDefault: () => assert.fail("modified clicks should keep browser behavior"),
+    });
+  }
+});

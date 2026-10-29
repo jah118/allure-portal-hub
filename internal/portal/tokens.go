@@ -1,0 +1,148 @@
+package portal
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+
+	"allure-portal-hub/internal/auth"
+	"allure-portal-hub/internal/httpjson"
+	"allure-portal-hub/internal/model"
+)
+
+const maxTokenNameBytes = 100
+
+// Token operations. Secrets are returned once and only their hashes are stored.
+
+func (p *Portal) issueToken(ctx context.Context, user model.User, slug, name string) (model.Project, string, model.Token, error) {
+	project, err := p.activeProject(ctx, user, slug)
+	if err != nil {
+		return project, "", model.Token{}, err
+	}
+	if strings.TrimSpace(name) == "" || len(name) > maxTokenNameBytes {
+		return project, "", model.Token{}, fail(http.StatusBadRequest, "token name must contain 1–100 bytes")
+	}
+	secret, err := p.storage.MintToken(ctx)
+	if err != nil {
+		return project, "", model.Token{}, storageFailed(err)
+	}
+	token, err := p.store.AddToken(ctx, project.Slug, name, auth.Hash(secret))
+	if err != nil {
+		return project, "", model.Token{}, fail(http.StatusInternalServerError, "cannot save token")
+	}
+	return project, secret, token, nil
+}
+
+// replaceToken gives an existing credential a new secret; the old secret stops working.
+func (p *Portal) replaceToken(ctx context.Context, user model.User, slug, id string) (model.Project, string, model.Token, error) {
+	project, err := p.activeProject(ctx, user, slug)
+	if err != nil {
+		return project, "", model.Token{}, err
+	}
+	tokens, err := p.store.Tokens(ctx, project.Slug)
+	if err != nil {
+		return project, "", model.Token{}, fail(http.StatusInternalServerError, "cannot list tokens")
+	}
+	if !slices.ContainsFunc(tokens, func(t model.Token) bool { return t.ID == id }) {
+		return project, "", model.Token{}, fail(http.StatusNotFound, "token not found")
+	}
+	secret, err := p.storage.MintToken(ctx)
+	if err != nil {
+		return project, "", model.Token{}, storageFailed(err)
+	}
+	token, err := p.store.RotateToken(ctx, project.Slug, id, auth.Hash(secret))
+	if err != nil {
+		return project, "", model.Token{}, fail(http.StatusInternalServerError, "cannot save token")
+	}
+	return project, secret, token, nil
+}
+
+func (p *Portal) removeToken(ctx context.Context, user model.User, slug, id string) error {
+	project, err := p.activeProject(ctx, user, slug)
+	if err != nil {
+		return err
+	}
+	if err = p.store.RevokeToken(ctx, project.Slug, id); err != nil {
+		return fail(http.StatusNotFound, "token not found")
+	}
+	return nil
+}
+
+// Admin token API.
+
+func (p *Portal) listTokens(w http.ResponseWriter, r *http.Request, user model.User) {
+	project, err := p.activeProject(r.Context(), user, r.PathValue("slug"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	tokens, err := p.store.Tokens(r.Context(), project.Slug)
+	if err != nil {
+		httpjson.Error(w, http.StatusInternalServerError, "cannot list tokens")
+		return
+	}
+	httpjson.Write(w, http.StatusOK, tokens)
+}
+
+func (p *Portal) createToken(w http.ResponseWriter, r *http.Request, user model.User) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !httpjson.Decode(w, r, &in, httpjson.MaxBody) {
+		return
+	}
+	_, secret, token, err := p.issueToken(r.Context(), user, r.PathValue("slug"), in.Name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusCreated, map[string]any{"token": secret, "credential": token})
+}
+
+func (p *Portal) rotateToken(w http.ResponseWriter, r *http.Request, user model.User) {
+	_, secret, token, err := p.replaceToken(r.Context(), user, r.PathValue("slug"), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]any{"token": secret, "credential": token})
+}
+
+func (p *Portal) revokeToken(w http.ResponseWriter, r *http.Request, user model.User) {
+	if err := p.removeToken(r.Context(), user, r.PathValue("slug"), r.PathValue("id")); err != nil {
+		writeError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]bool{"revoked": true})
+}
+
+// Token forms. A new secret is shown once on the token page.
+
+func (p *Portal) createTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	name := r.PostFormValue("name")
+	project, secret, _, err := p.issueToken(r.Context(), user, r.PathValue("slug"), name)
+	if err != nil {
+		p.projectActionFailed(w, r, user, err, name)
+		return
+	}
+	p.render(w, r, "token", page{Title: "Copy CI token", Project: project, Token: secret})
+}
+
+func (p *Portal) rotateTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	project, secret, _, err := p.replaceToken(r.Context(), user, r.PathValue("slug"), r.PathValue("id"))
+	if err != nil {
+		p.projectActionFailed(w, r, user, err, "")
+		return
+	}
+	p.render(w, r, "token", page{Title: "Copy CI token", Project: project, Token: secret})
+}
+
+func (p *Portal) revokeTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	slug := r.PathValue("slug")
+	if err := p.removeToken(r.Context(), user, slug, r.PathValue("id")); err != nil {
+		p.projectActionFailed(w, r, user, err, "")
+		return
+	}
+	http.Redirect(w, r, "/admin/projects/"+slug, http.StatusSeeOther)
+}

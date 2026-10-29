@@ -1,0 +1,124 @@
+{{define "content"}}
+{{- $manage := .Session.User.CanManage .Project}}
+<a class="back" href="/">← All projects</a>
+<div class="heading">
+  <div>
+    <div class="eyebrow">PROJECT / {{.Project.Slug}}</div>
+    <h1>{{.Project.Name}}</h1>
+    <p class="muted">Owned by {{.Project.OwnerName}}
+      {{- if .Project.RepositoryURL}} · <a href="{{.Project.RepositoryURL}}" rel="noreferrer">Repository ↗</a>{{end}}</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="/p/{{.Project.Slug}}/latest{{if .Branch}}?branch={{.Branch}}{{end}}"
+       data-latest="/api/v1/projects/{{.Project.Slug}}/latest{{if .Branch}}?branch={{query .Branch}}{{end}}">Latest report ↗</a>
+    {{- if $manage}}
+    <a class="button quiet" href="/admin/projects/{{.Project.Slug}}">Settings</a>
+    {{- end}}
+  </div>
+</div>
+
+<div class="section-title">
+  <h2>Report history</h2>
+  <form method="get" class="inline" action="/p/{{.Project.Slug}}">
+    <label for="branch" class="sr-only">Branch name</label>
+    <select id="branch" name="branch">
+      <option value="">All branches</option>
+      {{- range .Branches}}
+      <option value="{{.}}" {{if eq . $.Branch}}selected{{end}}>{{.}}</option>
+      {{- end}}
+    </select>
+    <button class="quiet">Filter</button>
+  </form>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+    <tr>
+      <th>Run</th>
+      <th>Branch / PR</th>
+      <th>Status</th>
+      <th>Tests</th>
+      <th>Created</th>
+      <th><span class="sr-only">Actions</span></th>
+    </tr>
+    </thead>
+    <tbody>
+    {{- range .Runs}}
+    <tr>
+      <td>
+        <strong>{{if .Name}}{{.Name}}{{else}}Run {{.Sequence}}{{end}}</strong>
+        <div class="mono muted">{{short .ID}}{{if .Metadata.CommitSHA}} · {{short .Metadata.CommitSHA}}{{end}}</div>
+        {{- if .Metadata.BuildURL}}
+        <a href="{{.Metadata.BuildURL}}" rel="noreferrer">CI build ↗</a>
+        {{- end}}
+      </td>
+      <td>
+        <a class="mono" href="/p/{{$.Project.Slug}}?branch={{.Branch}}">{{.Branch}}</a>
+        {{- if .Metadata.PRNumber}}
+        <div>
+          {{- if .Metadata.PRURL}}<a href="{{.Metadata.PRURL}}" rel="noreferrer">PR #{{.Metadata.PRNumber}} ↗</a>
+          {{- else}}PR #{{.Metadata.PRNumber}}{{end}}
+          {{- if .Metadata.TargetBranch}} → {{.Metadata.TargetBranch}}{{end}}
+        </div>
+        {{- end}}
+      </td>
+      <td>
+        <span class="badge {{reportStatus .}}">{{publicationLabel .}}</span>
+        {{- $note := publicationNote .}}
+        {{- if $note}}
+        <p class="publication-note">{{$note}}</p>
+        <small class="muted">Last activity {{date .UpdatedAt}}</small>
+        {{- end}}
+      </td>
+      <td>
+        {{.Summary.Total}} total
+        <div>
+          <span class="passed">{{.Summary.Passed}} passed</span> ·
+          <span class="failures">{{.Summary.Failed}} failed · {{.Summary.Broken}} broken</span>
+        </div>
+      </td>
+      <td class="muted">{{date .CreatedAt}}</td>
+      <td class="actions">
+        {{- if eq .State "ready"}}<a href="{{$.ReportOrigin}}/{{.ID}}">Open ↗</a>{{end}}
+        {{- if and $manage (ne .State "deleted") (ne .State "expired")}}
+        <form method="post" action="/admin/projects/{{$.Project.Slug}}/reports/{{.ID}}/delete"
+              data-confirm="Delete this report? This cannot be undone.">
+          <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+          <button class="quiet danger">Delete</button>
+        </form>
+        {{- end}}
+      </td>
+    </tr>
+    {{- else}}
+    <tr>
+      <td colspan="6" class="empty">No reports yet. Publish from CI to see test results here.</td>
+    </tr>
+    {{- end}}
+    </tbody>
+  </table>
+</div>
+
+{{- if .Before}}
+<p><a class="button quiet" href="/p/{{.Project.Slug}}?branch={{.Branch}}&amp;before={{.Before}}">Older reports →</a></p>
+{{- end}}
+
+{{- if and .Branch $manage}}
+<details class="panel">
+  <summary>Delete this branch’s report history</summary>
+  <p>This removes every report for {{.Branch}}. New CI runs may publish again.</p>
+  <form method="post" action="/admin/projects/{{.Project.Slug}}/branches/delete"
+        data-confirm="Delete all reports for branch {{.Branch}}? This cannot be undone.">
+    <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+    <input type="hidden" name="branch" value="{{.Branch}}">
+    <button class="danger">Delete branch reports</button>
+  </form>
+</details>
+{{- end}}
+
+<dialog id="latest-error" aria-labelledby="latest-error-title" aria-describedby="latest-error-message" {{if .LatestError}}open{{end}}>
+  <h2 id="latest-error-title">Unable to open report</h2>
+  <p id="latest-error-message">{{.LatestError}}</p>
+  <form method="dialog"><button autofocus>Close</button></form>
+</dialog>
+{{end}}

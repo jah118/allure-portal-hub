@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{.Title}} · Allure Portal Hub</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/page.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><span class="mark" aria-hidden="true">a</span> Allure <strong>Hub</strong></a>
+  <nav aria-label="Main navigation">
+    <a href="/">Projects</a>
+    <a href="/docs">API</a>
+    {{- if .Session.User.ID}}
+    <a href="/admin">Manage</a>
+    <span class="muted">{{.Session.User.Username}}</span>
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+      <button class="quiet">Sign out</button>
+    </form>
+    {{- else}}
+    <a class="button quiet" href="/login">Sign in</a>
+    {{- end}}
+  </nav>
+</header>
+<main>
+  {{- if .Error}}
+  <p class="alert" role="alert">{{.Error}}</p>
+  {{- end}}
+  {{block "content" .}}{{end}}
+</main>
+<footer><span>Allure Portal Hub</span><span>Powered by Allure Report 3 &amp; Allure Report Storage</span></footer>
+</body>
+</html>

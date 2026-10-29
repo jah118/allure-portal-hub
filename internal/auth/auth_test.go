@@ -1,0 +1,93 @@
+package auth
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestPasswordPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, password string
+		valid          bool
+	}{
+		{"empty", "", false},
+		{"short ASCII", strings.Repeat("a", 14), false},
+		{"minimum ASCII", strings.Repeat("a", 15), true},
+		{"short Unicode", strings.Repeat("界", 14), false},
+		{"minimum Unicode", strings.Repeat("界", 15), true},
+		{"spaces allowed", strings.Repeat(" ", 15), true},
+		{"maximum bytes", strings.Repeat("a", maxPasswordBytes), true},
+		{"too many bytes", strings.Repeat("界", maxPasswordBytes/3+1), false},
+		{"invalid UTF-8", strings.Repeat("a", 15) + "\xff", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidatePassword(tc.password); (err == nil) != tc.valid {
+				t.Fatalf("valid = %v, want %v", err == nil, tc.valid)
+			}
+		})
+	}
+	if hash, err := Password(strings.Repeat("界", 4)); err == nil || hash != "" {
+		t.Fatal("Password accepted a short Unicode password")
+	}
+}
+
+func TestPasswordSaltAndVerification(t *testing.T) {
+	const password = "correct horse battery"
+	first, err := Password(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Password(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstParts, secondParts := strings.Split(first, "$"), strings.Split(second, "$")
+	if len(firstParts) != 4 || firstParts[0] != "pbkdf2-sha256" || firstParts[1] != "600000" {
+		t.Fatal("password encoding does not identify its algorithm and work factor")
+	}
+	if firstParts[2] == secondParts[2] || firstParts[3] == secondParts[3] {
+		t.Fatal("the same password must have an independent salt and derived key")
+	}
+	if !CheckPassword(first, password) || !CheckPassword(second, password) {
+		t.Fatal("new password encoding does not verify")
+	}
+	if CheckPassword(first, password+"!") || CheckPassword(first, password[:15]) {
+		t.Fatal("incorrect or truncated password accepted")
+	}
+}
+
+func TestLegacyPasswordAndMalformedEncodings(t *testing.T) {
+	// Independently generated with Python hashlib.pbkdf2_hmac; the old policy allowed 12 bytes.
+	const salt = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const digest = "78e0454d296908a98a487a92cd1b7f6bb01bac7003d875df30307ff0ce51fe26"
+	const legacy = "pbkdf2-sha256$" + salt + "$" + digest
+	const current = "pbkdf2-sha256$600000$" + salt + "$" + digest
+	if !CheckPassword(legacy, "legacy-pass!") || !CheckPassword(current, "legacy-pass!") {
+		t.Fatal("legacy password compatibility was lost")
+	}
+	for name, encoded := range map[string]string{
+		"empty":            "",
+		"unknown scheme":   strings.Replace(legacy, "pbkdf2-sha256", "sha256", 1),
+		"missing salt":     "pbkdf2-sha256$$" + digest,
+		"short salt":       "pbkdf2-sha256$abcd$" + digest,
+		"invalid salt":     strings.Replace(legacy, salt, strings.Repeat("z", 64), 1),
+		"short key":        legacy[:len(legacy)-2],
+		"invalid key":      legacy[:len(legacy)-1] + "z",
+		"extra field":      current + "$extra",
+		"missing work":     "pbkdf2-sha256$$" + salt + "$" + digest,
+		"noninteger work":  strings.Replace(current, "600000", "bad", 1),
+		"negative work":    strings.Replace(current, "600000", "-600000", 1),
+		"low work":         strings.Replace(current, "600000", "1", 1),
+		"excessive work":   strings.Replace(current, "600000", "2147483647", 1),
+		"overflowing work": strings.Replace(current, "600000", "9999999999999999999999999999", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if CheckPassword(encoded, "legacy-pass!") {
+				t.Fatal("malformed password encoding accepted")
+			}
+		})
+	}
+	if CheckPassword(legacy, strings.Repeat("a", maxPasswordBytes+1)) {
+		t.Fatal("overlong password accepted")
+	}
+}

@@ -1,0 +1,27 @@
+# go generate ./internal/api (make openapi) regenerates api.gen.go from openapi.yaml.
+package: api
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  embedded-spec: true
+output-options:
+  # Only the portal JSON API is generated. Sign-in/out are HTML form routes; the report origin
+  # proxies Storage byte streams and is documented here for clients only.
+  exclude-operation-ids:
+    - health
+    - login
+    - logout
+    - createDraft
+    - updateDraft
+    - uploadReportFile
+    - uploadAsset
+    - completeReport
+    - deleteDraft
+    - saveMetadata
+    - getHistory
+    - pingStorage
+    - openReport
+    - readReportFile
+    - readAsset
+    - browseBranches

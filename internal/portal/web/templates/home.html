@@ -1,0 +1,53 @@
+{{define "content"}}
+<div class="eyebrow">TEST INTELLIGENCE</div>
+<div class="heading">
+  <div>
+    <h1>Every project.<br><span class="muted">One clear view.</span></h1>
+    <p class="intro">Reports, history, and the details behind every test run.</p>
+  </div>
+  {{- if .Session.User.ID}}
+  <a class="button" href="/admin/projects/new">+ New project</a>
+  {{- end}}
+</div>
+<form class="search" method="get" action="/">
+  <label class="sr-only" for="search">Search projects</label>
+  <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
+  <button class="quiet">Search</button>
+</form>
+<div class="section-title"><h2>Projects</h2><span class="muted">{{len .Projects}} projects</span></div>
+<div class="grid">
+  {{- range .Projects}}
+  <article class="card">
+    <div class="card-top">
+      <span class="project-icon" aria-hidden="true">↗</span>
+      {{- if .Latest}}
+      <span class="badge {{.Latest.Summary.Outcome}}">{{.Latest.Summary.Outcome}}</span>
+      {{- else}}
+      <span class="badge">Awaiting reports</span>
+      {{- end}}
+    </div>
+    <h2><a href="/p/{{.Project.Slug}}">{{.Project.Name}}</a></h2>
+    <p class="mono muted">{{.Project.Slug}}</p>
+    {{- if .Latest}}
+    <div class="stats">
+      <strong>{{.Latest.Summary.Total}} <small>tests</small></strong>
+      <span class="passed">{{.Latest.Summary.Passed}} passed</span>
+      <span class="failures">{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
+    </div>
+    <p class="muted">{{date .Latest.CreatedAt}}</p>
+    {{- else}}
+    <p class="empty-note">Connect your CI pipeline to publish the first report.</p>
+    {{- end}}
+    <div class="card-footer">
+      <span class="mono">{{.Project.DefaultBranch}}</span>
+      <a href="/p/{{.Project.Slug}}">View reports →</a>
+    </div>
+  </article>
+  {{- else}}
+  <div class="empty">
+    <h2>No projects found</h2>
+    <p>Create a project and connect a CI pipeline to get started.</p>
+  </div>
+  {{- end}}
+</div>
+{{end}}

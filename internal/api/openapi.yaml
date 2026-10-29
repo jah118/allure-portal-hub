@@ -1,0 +1,1752 @@
+openapi: 3.1.0
+info:
+  title: Allure Portal Hub API
+  version: 1.0.0
+  description: |-
+    Go project portal around the official Allure 3 generator and Report Storage. Reports and project metadata are public. Management uses local sessions; CI publishing uses scoped project tokens.
+
+    Sign in with POST /login on the portal origin, retain its HttpOnly cookie, then GET /api/v1/session for X-CSRF-Token. JSON mutations require both the session cookie and CSRF header. Everything that changes data lives under /api/v1/admin. Browser forms post to separate /admin page routes that are not part of this API. Portal JSON bodies are limited to 1 MiB.
+
+    CI publishing and public report paths override servers to use the separate report origin. There is no cross-origin browser API or documentation proxy: use the official publisher or a command-line client. Internal Storage token issuance and main-branch administration are deliberately excluded. The reference viewer is read-only and provides copyable request examples.
+servers:
+- url: http://localhost:8080
+  description: Portal and management origin
+tags:
+- name: Session
+  description: Local account sign-in and session/CSRF discovery.
+- name: Projects
+  description: Public project catalog, report history and latest reports.
+- name: 'Admin: Projects'
+  description: Create, change and delete projects. Owners manage their own projects; administrators manage all.
+- name: 'Admin: Tokens'
+  description: CI publishing credentials for a project.
+- name: 'Admin: Reports'
+  description: Delete reports or a branch's report history.
+- name: 'Admin: Users'
+  description: Administrator-only local account management.
+- name: CI publishing
+  description: Native protocol plus CI metadata extension; separate report origin.
+- name: Public reports
+  description: Unchanged Allure output; separate report origin.
+- name: Operations
+  description: Health checks.
+x-tagGroups:
+- name: Portal
+  tags:
+  - Session
+  - Projects
+- name: Admin
+  tags:
+  - 'Admin: Projects'
+  - 'Admin: Tokens'
+  - 'Admin: Reports'
+  - 'Admin: Users'
+- name: Report origin
+  tags:
+  - CI publishing
+  - Public reports
+- name: Operations
+  tags:
+  - Operations
+paths:
+  /healthz:
+    get:
+      operationId: health
+      summary: Check portal database and Storage readiness
+      tags:
+      - Operations
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+        '503':
+          $ref: '#/components/responses/Error'
+  /login:
+    post:
+      operationId: login
+      summary: Sign in using a local account
+      tags:
+      - Session
+      security: []
+      description: Browser requests from another origin are rejected with 403. Success sets a host-only HttpOnly SameSite=Strict
+        allure-portal-hub_session cookie (12 hours), then redirects. Over HTTPS the cookie is named __Host-allure-portal-hub_session. Returns
+        429 after 5 attempts per username or 60 overall per minute. Invalid credentials render the sign-in HTML with status
+        200. Secure cookies are used over HTTPS.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+      responses:
+        '200':
+          description: Invalid credentials; sign-in page with error text.
+          content:
+            text/html:
+              schema:
+                type: string
+        '303':
+          description: Signed in; redirect to /admin.
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+              description: allure-portal-hub_session (__Host-allure-portal-hub_session over HTTPS); HttpOnly; SameSite=Strict; Max-Age=43200.
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags:
+      - Session
+      security:
+      - Session: []
+        CSRF: []
+      description: Send application/json (an empty object suffices) and X-CSRF-Token. Form clients may instead send the csrf
+        field.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: []
+              properties: {}
+      responses:
+        '303':
+          description: Session removed and cookie cleared; redirect to /.
+          headers:
+            Location:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/session:
+    get:
+      operationId: getSession
+      summary: Get the signed-in user and CSRF token
+      tags:
+      - Session
+      security:
+      - Session: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - user
+                - csrf
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  csrf:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/projects:
+    get:
+      operationId: listProjects
+      summary: List public projects
+      tags:
+      - Projects
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Project'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/projects/{slug}:
+    get:
+      operationId: getProject
+      summary: Get a project
+      tags:
+      - Projects
+      security: []
+      description: Publication states and test results are separate. Catalog history can include expired and deleted reports
+        whose content is no longer accessible. A deleting project remains visible to its owner or an administrator, allowing
+        deletion status checks; other callers receive 404. Once deletion finishes, all callers receive 404.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/projects/{slug}/reports:
+    get:
+      operationId: listReports
+      summary: List a project's report history
+      tags:
+      - Projects
+      security: []
+      description: Publication states and test results are separate. Catalog history can include expired and deleted reports
+        whose content is no longer accessible. A deleting project remains visible to its owner or an administrator, allowing
+        deletion status checks; other callers receive 404. Once deletion finishes, all callers receive 404.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - name: branch
+        in: query
+        schema:
+          type: string
+        description: Exact branch name; omitted or empty lists all branches.
+      - name: before
+        in: query
+        schema:
+          type: integer
+          format: int64
+        description: Sequence from the last report on the previous page. Up to 100 reports per page, newest accepted first.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Run'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/projects/{slug}/latest:
+    get:
+      operationId: getLatestReport
+      summary: Resolve the latest published report for a branch
+      tags:
+      - Projects
+      security: []
+      description: Returns the URL of the newest accepted ready report, independent of completion order. Browsers can open
+        /p/{slug}/latest instead, which redirects to the report.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - name: branch
+        in: query
+        schema:
+          type: string
+        description: Defaults to the project main branch.
+      responses:
+        '200':
+          description: Resolved report URL when Accept is application/json.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects:
+    post:
+      operationId: createProject
+      summary: Create an owned project
+      tags:
+      - 'Admin: Projects'
+      security:
+      - Session: []
+        CSRF: []
+      description: Any signed-in account may create a project. New projects default to enabled and main when those fields
+        are omitted. Admins may assign another owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}:
+    put:
+      operationId: updateProject
+      summary: Update project settings
+      tags:
+      - 'Admin: Projects'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteProject
+      summary: Disable publishing and begin project deletion
+      tags:
+      - 'Admin: Projects'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator. Tokens are revoked immediately. Indexed reports are removed
+        in the background; deletion does not guarantee secure erasure or asset garbage collection.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - state
+                properties:
+                  state:
+                    type: string
+                    const: deleting
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}/tokens:
+    get:
+      operationId: listTokens
+      summary: List project credentials without their secrets
+      tags:
+      - 'Admin: Tokens'
+      security:
+      - Session: []
+      description: Requires the project owner or an administrator.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Token'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createToken
+      summary: Create a CI credential; return its secret once
+      tags:
+      - 'Admin: Tokens'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                  description: Nonblank, at most 100 UTF-8 bytes.
+                  example: Woodpecker
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenCreated'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}/tokens/{id}:
+    delete:
+      operationId: revokeToken
+      summary: Revoke a project credential
+      tags:
+      - 'Admin: Tokens'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - revoked
+                properties:
+                  revoked:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}/tokens/{id}/rotate:
+    post:
+      operationId: rotateToken
+      summary: Replace a CI credential's secret; return the new secret once
+      tags:
+      - 'Admin: Tokens'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator. Keeps the credential ID and name, resets creation and last-used
+        timestamps, and immediately invalidates the previous secret. If rotation fails, the previous secret remains valid.
+        No request body is required.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Replacement secret, shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenCreated'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}/reports/{id}:
+    delete:
+      operationId: deleteReport
+      summary: Delete an indexed report
+      tags:
+      - 'Admin: Reports'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                properties:
+                  deleted:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/projects/{slug}/branches/{branch}:
+    delete:
+      operationId: deleteBranchReports
+      summary: Delete all current reports for one branch
+      tags:
+      - 'Admin: Reports'
+      security:
+      - Session: []
+        CSRF: []
+      description: Requires the project owner or an administrator. Deletes reports, not the Git branch. Future CI runs can
+        publish again.
+      parameters:
+      - $ref: '#/components/parameters/slug'
+      - name: branch
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed. The rest of the path
+          is the branch name.
+        example: feature/login
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                properties:
+                  deleted:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/users:
+    get:
+      operationId: listUsers
+      summary: List local accounts
+      tags:
+      - 'Admin: Users'
+      security:
+      - Session: []
+      description: Administrators only. Anonymous requests receive 403.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createUser
+      summary: Create a local account
+      tags:
+      - 'Admin: Users'
+      security:
+      - Session: []
+        CSRF: []
+      description: Administrators only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/v1/admin/users/{id}:
+    put:
+      operationId: updateUser
+      summary: Update or disable an account; optionally reset its password
+      tags:
+      - 'Admin: Users'
+      security:
+      - Session: []
+        CSRF: []
+      description: Administrators only. Invalidates the account's sessions. Does not revoke project credentials.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/reports:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    post:
+      operationId: createDraft
+      summary: Create or retry an unfinished report draft
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftCreate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                properties:
+                  url:
+                    type: string
+                    description: Relative report URL. Contents are public only after successful completion.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/reports/{id}:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    put:
+      operationId: updateDraft
+      summary: Update the name of an unfinished draft
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - report
+                properties:
+                  report:
+                    $ref: '#/components/schemas/NativeReport'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/reports/{id}/files:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    put:
+      operationId: uploadReportFile
+      summary: Upload a file into an unfinished draft
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: 'Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes
+        only. Raw bytes, not multipart. Content-Length is required, including zero for empty files. Maximum per-file size
+        is MAX_UPLOAD_BYTES (default 262144000). Safe relative paths only: no traversal, empty segments, backslashes, colon,
+        NUL, CR or LF; at most 2048 UTF-8 bytes.'
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      - $ref: '#/components/parameters/uploadPath'
+      - $ref: '#/components/parameters/contentLength'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - uploaded
+                - path
+                properties:
+                  uploaded:
+                    type: boolean
+                    const: true
+                  path:
+                    type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '411':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/assets:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    put:
+      operationId: uploadAsset
+      summary: Upload an immutable shared asset
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: 'Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes
+        only. Raw bytes, not multipart. Content-Length is required, including zero for empty files. Maximum per-file size
+        is MAX_UPLOAD_BYTES (default 262144000). Safe relative paths only: no traversal, empty segments, backslashes, colon,
+        NUL, CR or LF; at most 2048 UTF-8 bytes. Repeated identical bytes are allowed; different bytes at an existing path
+        return 409.'
+      parameters:
+      - $ref: '#/components/parameters/uploadPath'
+      - $ref: '#/components/parameters/contentLength'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - uploaded
+                - path
+                properties:
+                  uploaded:
+                    type: boolean
+                    const: true
+                  path:
+                    type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '411':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/reports/{id}/complete:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    post:
+      operationId: completeReport
+      summary: Complete a report and publish its history point
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
+        Up to 32 MiB of JSON. Retries must keep the same payload while completing; changed payloads return 409. Already-ready
+        reports return success. Catalog visibility waits for upstream completion and a readable entrypoint.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Completion'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - completed
+                properties:
+                  completed:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/report/{id}/delete:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    post:
+      operationId: deleteDraft
+      summary: Clean up a failed or unfinished draft
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
+        Only draft or failed publication states. Completed reports require owner/admin deletion on the portal origin.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                properties:
+                  deleted:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/reports/{id}/metadata:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    post:
+      operationId: saveMetadata
+      summary: Record CI metadata in the portal catalog
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Hub extension, scoped to the project token. Allowed for draft and ready reports; replaces catalog metadata
+        without rewriting completed report assets.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Metadata'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - saved
+                properties:
+                  saved:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/history:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: getHistory
+      summary: Get native remote history with branch fallback
+      tags:
+      - CI publishing
+      security:
+      - ProjectToken: []
+      description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
+        The repo query parameter, if supplied, is always replaced with the token's project slug.
+      parameters:
+      - name: branch
+        in: query
+        schema:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: feature/login
+        description: Defaults to the configured main branch. Native target/main-branch fallback is preserved.
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 10
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - history
+                properties:
+                  history:
+                    type: array
+                    items:
+                      description: Native Allure history data point. Its shape is owned by Allure.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /api/ping:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: pingStorage
+      summary: Check native Storage health
+      tags:
+      - Operations
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - pong
+                - timestamp
+                properties:
+                  pong:
+                    type: boolean
+                    const: true
+                  timestamp:
+                    type: integer
+                    format: int64
+                    description: Unix milliseconds.
+        '502':
+          $ref: '#/components/responses/Error'
+  /{id}:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: openReport
+      summary: Open an immutable published report
+      tags:
+      - Public reports
+      security: []
+      description: Public report content. Only ready reports are served; expired, deleted and unfinished reports return 404.
+        No portal session is needed.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      responses:
+        '200':
+          description: Unchanged native report content, or a native redirect to its entrypoint.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '302':
+          description: Redirect to the native report entrypoint.
+          headers:
+            Location:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /{id}/{path}:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: readReportFile
+      summary: Read a published report file
+      tags:
+      - Public reports
+      security: []
+      description: Public report content. Only ready reports are served; expired, deleted and unfinished reports return 404.
+        No portal session is needed.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      - $ref: '#/components/parameters/filePath'
+      responses:
+        '200':
+          description: Unchanged native report content, or a native redirect to its entrypoint.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /assets/{path}:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: readAsset
+      summary: Read a shared report asset
+      tags:
+      - Public reports
+      security: []
+      description: Public shared assets. The path can include slashes and must be safe; assets may outlive individual reports.
+      parameters:
+      - $ref: '#/components/parameters/filePath'
+      responses:
+        '200':
+          description: Unchanged native report content, or a native redirect to its entrypoint.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /reports/tree:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: browseBranches
+      summary: Open the native project branch browser
+      tags:
+      - Public reports
+      security: []
+      parameters:
+      - name: repo
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Project slug.
+      responses:
+        '200':
+          description: Native HTML branch browser.
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: allure-portal-hub_session
+      description: Host-only HttpOnly session issued by POST /login; named __Host-allure-portal-hub_session over HTTPS; expires after
+        12 hours.
+    CSRF:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Obtain from GET /api/v1/session. Required together with Session on management mutations; send application/json.
+    ProjectToken:
+      type: http
+      scheme: bearer
+      bearerFormat: ars1.…
+      description: Shown once at token creation; scoped to one project and revocable. Valid only on the report/publishing
+        origin.
+  parameters:
+    slug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+    id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: User, credential or report identifier, as appropriate.
+    reportId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$
+        description: Report identifier; api, assets and reports are reserved.
+        example: build-42
+    filePath:
+      name: path
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Safe relative file path. This route captures the remaining path, including slashes.
+    uploadPath:
+      name: path
+      in: query
+      required: true
+      schema:
+        type: string
+      description: Exactly one safe relative path; for example awesome/index.html.
+    contentLength:
+      name: Content-Length
+      in: header
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+      description: Byte length; required even for empty uploads. Browser fetch controls this header; use a native HTTP client.
+  responses:
+    Error:
+      description: Request rejected or service unavailable; see error text. Authorization is enforced by the existing handlers.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+    User:
+      type: object
+      required:
+      - id
+      - username
+      - role
+      - enabled
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+          enum:
+          - admin
+          - developer
+        enabled:
+          type: boolean
+    Project:
+      type: object
+      required:
+      - slug
+      - name
+      - repositoryUrl
+      - defaultBranch
+      - ownerId
+      - enabled
+      - ownerName
+      - deleting
+      - createdAt
+      - runCount
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+          description: Nonblank display name, at most 200 UTF-8 bytes.
+          example: Service API
+        repositoryUrl:
+          type: string
+          description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
+          example: https://git.example/team/api
+        defaultBranch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: main
+        ownerId:
+          type: string
+          description: Only administrators can assign a different owner. Defaults to the creator for new projects.
+        enabled:
+          type: boolean
+          description: Whether project tokens may publish.
+        ownerName:
+          type: string
+        deleting:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+          description: Unix timestamp in seconds.
+        runCount:
+          type: integer
+    ProjectCreate:
+      type: object
+      required:
+      - slug
+      - name
+      properties:
+        slug:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          example: service-api
+        name:
+          type: string
+          description: Nonblank display name, at most 200 UTF-8 bytes.
+          example: Service API
+        repositoryUrl:
+          type: string
+          description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
+          example: https://git.example/team/api
+        defaultBranch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: main
+        ownerId:
+          type: string
+          description: Only administrators can assign a different owner. Defaults to the creator for new projects.
+        enabled:
+          type: boolean
+          description: Whether project tokens may publish.
+    ProjectUpdate:
+      type: object
+      required:
+      - name
+      - repositoryUrl
+      - defaultBranch
+      - enabled
+      properties:
+        name:
+          type: string
+          description: Nonblank display name, at most 200 UTF-8 bytes.
+          example: Service API
+        repositoryUrl:
+          type: string
+          description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
+          example: https://git.example/team/api
+        defaultBranch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: main
+        ownerId:
+          type: string
+          description: Only administrators can assign a different owner. Defaults to the creator for new projects.
+        enabled:
+          type: boolean
+          description: Whether project tokens may publish.
+      description: Send all editable settings. The slug is immutable; omitted ownerId retains the existing owner.
+    UserCreate:
+      type: object
+      required:
+      - username
+      - password
+      - role
+      - enabled
+      properties:
+        username:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$
+        password:
+          type: string
+          writeOnly: true
+          description: At least 15 characters and at most 1024 UTF-8 bytes when setting a password.
+        role:
+          type: string
+          enum:
+          - admin
+          - developer
+        enabled:
+          type: boolean
+    UserUpdate:
+      type: object
+      required:
+      - username
+      - role
+      - enabled
+      properties:
+        username:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$
+        password:
+          type: string
+          writeOnly: true
+          description: Empty or omitted retains the password; otherwise at least 15 characters and at most 1024 UTF-8 bytes.
+        role:
+          type: string
+          enum:
+          - admin
+          - developer
+        enabled:
+          type: boolean
+      description: Send the full account settings. Password resets and changes to role or enabled status invalidate this user's
+        sessions; unchanged saves and username changes keep sessions active. Project tokens remain valid. The last enabled
+        administrator cannot be disabled or demoted.
+    Token:
+      type: object
+      required:
+      - id
+      - name
+      - createdAt
+      - lastUsedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        lastUsedAt:
+          type: integer
+          format: int64
+          description: Unix seconds; zero when unused.
+    TokenCreated:
+      type: object
+      required:
+      - token
+      - credential
+      properties:
+        token:
+          type: string
+          description: Native ars1.… secret, shown once. Store it in CI secrets.
+        credential:
+          $ref: '#/components/schemas/Token'
+    Summary:
+      type: object
+      required:
+      - passed
+      - failed
+      - broken
+      - skipped
+      - unknown
+      - total
+      properties:
+        status:
+          type: string
+        passed:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        broken:
+          type: integer
+          format: int64
+        skipped:
+          type: integer
+          format: int64
+        unknown:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    Metadata:
+      type: object
+      required: []
+      properties:
+        commitSha:
+          type: string
+          description: At most 128 UTF-8 bytes.
+        buildUrl:
+          type: string
+          description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
+        prUrl:
+          type: string
+          description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
+        prNumber:
+          type: string
+          description: At most 20 UTF-8 bytes.
+        targetBranch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: feature/login
+    Run:
+      type: object
+      required:
+      - sequence
+      - id
+      - projectSlug
+      - branch
+      - name
+      - state
+      - summary
+      - metadata
+      - createdAt
+      - updatedAt
+      properties:
+        sequence:
+          type: integer
+          format: int64
+        id:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$
+          description: Report identifier; api, assets and reports are reserved.
+          example: build-42
+        projectSlug:
+          type: string
+        branch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: feature/login
+        name:
+          type: string
+        state:
+          type: string
+          enum:
+          - draft
+          - failed
+          - completing
+          - ready
+          - deleting
+          - deleted
+          - expired
+          description: Publication state, independent of test outcome.
+        summary:
+          $ref: '#/components/schemas/Summary'
+        metadata:
+          $ref: '#/components/schemas/Metadata'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        publicationError:
+          type: string
+          description: Safe publication diagnostic; omitted when clear. Recovery retries do not reset the last upload activity
+            time.
+    NativeReport:
+      type: object
+      required:
+      - id
+      - repo
+      - branch
+      - name
+      - status
+      - createdAt
+      - updatedAt
+      - completedAt
+      properties:
+        id:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$
+          description: Report identifier; api, assets and reports are reserved.
+          example: build-42
+        repo:
+          type: string
+        branch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: feature/login
+        name:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - draft
+          - completed
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DraftCreate:
+      type: object
+      required:
+      - branch
+      properties:
+        repo:
+          type: string
+          description: Ignored and replaced with the token's project slug.
+        branch:
+          type: string
+          description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
+          example: feature/login
+        reportUuid:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$
+          description: Optional; generated when empty or omitted. Once used, permanently bound to the project and branch,
+            including after expiry.
+          example: build-42
+        reportName:
+          type: string
+          description: At most 500 UTF-8 bytes.
+    DraftUpdate:
+      type: object
+      required:
+      - branch
+      properties:
+        branch:
+          type: string
+          description: Must equal the existing branch.
+          example: feature/login
+        name:
+          type: string
+          description: At most 500 UTF-8 bytes.
+    Completion:
+      type: object
+      required:
+      - historyPoint
+      properties:
+        historyPoint:
+          description: Native Allure history data point; generated by the official client. Its shape is owned by Allure.
+      additionalProperties: true

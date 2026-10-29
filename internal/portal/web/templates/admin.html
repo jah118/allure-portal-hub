@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="heading">
+  <div>
+    <div class="eyebrow">WORKSPACE</div>
+    <h1>Administration</h1>
+    <p class="muted">Projects, people, and publishing access.</p>
+  </div>
+  <a class="button" href="/admin/projects/new">+ New project</a>
+</div>
+
+<h2>Your projects</h2>
+<div class="grid">
+  {{- range .Projects}}
+  <article class="card" {{if .Project.Deleting}}data-deleting="{{.Project.Slug}}"{{end}}>
+    <h2>{{.Project.Name}}</h2>
+    <p class="mono muted">{{.Project.Slug}}</p>
+    <p>{{.Project.RunCount}} reports · {{.Project.OwnerName}}</p>
+    <div class="card-footer">
+      {{- if .Project.Deleting}}
+      <span role="status">Deleting… This may take a minute; updates automatically.</span>
+      {{- else}}
+      <a href="/admin/projects/{{.Project.Slug}}">Manage →</a><a href="/p/{{.Project.Slug}}">Reports ↗</a>
+      {{- end}}
+    </div>
+  </article>
+  {{- else}}
+  <p class="empty">Create your first project to get started.</p>
+  {{- end}}
+</div>
+
+{{- if .Session.User.IsAdmin}}
+<section>
+  <h2>People</h2>
+  <p class="muted">Developers manage their own projects. Administrators manage the workspace. Resetting a password or
+    changing a role or enabled status ends that user's sessions.</p>
+  {{- range .Users}}
+  <form class="panel user-row" method="post" action="/admin/users/{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+    <label>Username<input name="username" value="{{.Username}}" required maxlength="64"></label>
+    <label>Role<select name="role">
+      <option value="developer" {{if eq .Role "developer"}}selected{{end}}>Developer</option>
+      <option value="admin" {{if eq .Role "admin"}}selected{{end}}>Administrator</option>
+    </select></label>
+    <label>Reset password<input type="password" name="password" autocomplete="new-password"
+                                placeholder="Keep current password" minlength="15" maxlength="1024"></label>
+    <label class="check"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Enabled</label>
+    <button class="quiet">Save user</button>
+  </form>
+  {{- end}}
+  <details class="panel" {{if .AddingUser}}open{{end}}>
+    <summary>Add a person</summary>
+    <form class="stack" method="post" action="/admin/users">
+      <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+      <label>Username<input name="username" value="{{.NewUser.Username}}" required maxlength="64" autocomplete="off"></label>
+      <label>Password<input type="password" name="password" required minlength="15" maxlength="1024"
+                            autocomplete="new-password"></label>
+      <label>Role<select name="role">
+        <option value="developer">Developer</option>
+        <option value="admin" {{if eq .NewUser.Role "admin"}}selected{{end}}>Administrator</option>
+      </select></label>
+      <input type="hidden" name="enabled" value="on">
+      <button>Add person</button>
+    </form>
+  </details>
+</section>
+{{- end}}
+{{end}}
