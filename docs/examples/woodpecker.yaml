@@ -1,4 +1,4 @@
-# Build Dockerfile.ci and publish it to your registry first.
+# Uses the released publisher image from GHCR; the runner needs registry credentials while the package is private.
 # This example requires both referenced secrets on push and trusted PR events.
 # Require approval for pull requests before enabling PR access to those secrets.
 steps:
@@ -9,7 +9,7 @@ steps:
       - npx playwright install --with-deps
       - npx playwright test
   - name: allure
-    image: registry.example.com/infra/allure-portal-hub-ci:PINNED_VERSION
+    image: ghcr.io/jah118/allure-portal-hub-ci:v0.1.0
     environment:
       ALLURE_TOKEN:
         from_secret: allure_token

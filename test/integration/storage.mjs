@@ -88,7 +88,11 @@ const hubEnv = {
   LISTEN: `127.0.0.1:${portalPort}`,
   REPORT_LISTEN: `127.0.0.1:${reportPort}`,
 };
-const binary = join(root, ".local", process.platform === "win32" ? "allure-portal-hub.exe" : "allure-portal-hub");
+const binary = join(
+  root,
+  ".local",
+  process.platform === "win32" ? "allure-portal-hub.exe" : "allure-portal-hub",
+);
 const source = resolve(process.env.STORAGE_SOURCE_DIR || join(local, "report-storage"));
 let cookie, csrf, token;
 const admin = (method, body) => ({

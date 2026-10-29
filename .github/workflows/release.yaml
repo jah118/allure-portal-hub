@@ -1,0 +1,139 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  # Serialize releases; never cancel a run that may be publishing.
+  group: release
+  cancel-in-progress: false
+env:
+  REGISTRY: ghcr.io/jah118
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - id: tag
+        name: Validate the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          semver='v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          if [[ $TAG =~ ^$semver$ ]]; then
+            prerelease=false
+          elif [[ $TAG =~ ^$semver-rc\.[1-9][0-9]*$ ]]; then
+            prerelease=true
+          else
+            echo "::error::$TAG is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N"; exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::$TAG does not point to a commit in main history"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists"; exit 1
+          fi
+          if [ "$prerelease" = false ]; then
+            previous=$(git tag -l 'v*' | grep -E "^$semver$" | grep -vxF "$TAG" | sort -V | tail -n1)
+            if [ -n "$previous" ] && [ "$(printf '%s\n%s\n' "$previous" "$TAG" | sort -V | tail -n1)" != "$TAG" ]; then
+              echo "::error::$TAG must be newer than the previous stable version $previous"; exit 1
+            fi
+          fi
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: validate
+    uses: ./.github/workflows/ci.yaml
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: allure-portal-hub
+            dockerfile: Dockerfile
+          - name: allure-portal-hub-ci
+            dockerfile: Dockerfile.ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Refuse to overwrite another commit's image
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.ref_name }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            revision=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Image}}' |
+              jq -r '[.. | objects | .config?.Labels?["org.opencontainers.image.revision"]? // empty][0]')
+            # A retry of this commit may republish; anything else is a completed version.
+            [ "$revision" = "$GITHUB_SHA" ] || { echo "::error::$IMAGE already exists for $revision"; exit 1; }
+          fi
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.REGISTRY }}/${{ matrix.name }}
+          tags: type=raw,value=${{ github.ref_name }}
+          flavor: latest=false
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+  release:
+    needs: [validate, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Tag latest and create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="## Container images (linux/amd64, linux/arm64)"$'\n'
+          for name in allure-portal-hub allure-portal-hub-ci; do
+            image="$REGISTRY/$name"
+            digest=$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+            if [ "$PRERELEASE" = false ]; then
+              docker buildx imagetools create -t "$image:latest" "$image@$digest"
+            fi
+            notes+=$'\n'"\`\`\`sh"$'\n'"docker pull $image:$TAG"$'\n'"# $image@$digest"$'\n'"\`\`\`"$'\n'
+          done
+          flags=(--verify-tag --title "$TAG" --generate-notes --notes "$notes")
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$TAG" "${flags[@]}"

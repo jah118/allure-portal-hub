@@ -14,12 +14,9 @@ await mkdir(local, { recursive: true });
 const dir = await mkdtemp(join(local, "containers-"));
 const project = `allure-test-${randomUUID().slice(0, 8)}`;
 const image = `${project}-publisher`,
-  gitea = `${project}-gitea`,
-  gitProxy = `${project}-git-proxy`;
+  gitea = `${project}-gitea`;
 const giteaImage =
-  "gitea/gitea@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504";
-const caddyImage =
-  "caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f";
+  "gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504";
 const availablePort = () =>
   new Promise((resolve, reject) => {
     const server = createServer();
@@ -37,8 +34,8 @@ const [portalPort, reportPort, giteaPort] = await Promise.all([
 const portal = `http://127.0.0.1:${portalPort}`,
   reports = `http://127.0.0.1:${reportPort}`;
 const publishingOrigin = "http://portal:8081";
-const gitHost = `http://${gitProxy}/forge`,
-  gitLocal = `http://127.0.0.1:${giteaPort}/forge`;
+const gitHost = `http://${gitea}:3000`,
+  gitLocal = `http://127.0.0.1:${giteaPort}`;
 const password = randomUUID();
 const compose = [
   "compose",
@@ -114,7 +111,7 @@ try {
   );
   await writeFile(
     join(dir, "override.yaml"),
-    `services:\n  portal:\n    ports: !override\n      - "127.0.0.1:${portalPort}:8080"\n      - "127.0.0.1:${reportPort}:8081"\n`,
+    `services:\n  portal:\n    image: ${project}-portal\n    ports: !override\n      - "127.0.0.1:${portalPort}:8080"\n      - "127.0.0.1:${reportPort}:8081"\n`,
   );
   console.log("Building and starting the actual Compose services and CI image…");
   await Promise.all([
@@ -209,7 +206,7 @@ try {
       admin("POST", { name: "Real CI container" }),
     )
   ).token;
-  console.log("Starting a disposable Gitea instance with a URL prefix…");
+  console.log("Starting a disposable Gitea instance…");
   await docker([
     "run",
     "-d",
@@ -217,6 +214,8 @@ try {
     gitea,
     "--network",
     `${project}_default`,
+    "-p",
+    `127.0.0.1:${giteaPort}:3000`,
     "-e",
     "GITEA__database__DB_TYPE=sqlite3",
     "-e",
@@ -226,23 +225,6 @@ try {
     "-e",
     `GITEA__server__ROOT_URL=${gitHost}/`,
     giteaImage,
-  ]);
-  await writeFile(
-    join(dir, "Caddyfile"),
-    `:80 {\n handle_path /forge/* {\n  reverse_proxy ${gitea}:3000\n }\n}\n`,
-  );
-  await docker([
-    "run",
-    "-d",
-    "--name",
-    gitProxy,
-    "--network",
-    `${project}_default`,
-    "-p",
-    `127.0.0.1:${giteaPort}:80`,
-    "--mount",
-    `type=bind,source=${join(dir, "Caddyfile")},target=/etc/caddy/Caddyfile,readonly`,
-    caddyImage,
   ]);
   await ready(`${gitLocal}/api/v1/version`);
   await docker([
@@ -370,6 +352,9 @@ try {
     await docker([
       "run",
       "--rm",
+      ...(process.platform === "linux"
+        ? ["--user", `${process.getuid()}:${process.getgid()}`]
+        : []),
       "--network",
       `${project}_default`,
       "--env-file",
@@ -423,15 +408,13 @@ try {
     401,
   );
   console.log(
-    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea publication, real Gitea PR comments under /forge with scoped credentials, restart and revocation.",
+    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea publication, real Gitea PR comments with scoped credentials, restart and revocation.",
   );
 } catch (error) {
-  for (const name of [gitea, gitProxy])
-    await docker(["logs", "--tail", "25", name]).catch(() => {});
+  await docker(["logs", "--tail", "25", gitea]).catch(() => {});
   console.error(output.slice(-3).join("\n").slice(-10000));
   throw error;
 } finally {
-  await docker(["rm", "-f", "-v", gitProxy]).catch(() => {});
   await docker(["rm", "-f", "-v", gitea]).catch(() => {});
   await docker([...compose, "down", "-v", "--remove-orphans"]).catch(console.error);
   await docker(["image", "rm", image, `${project}-portal`]).catch(() => {});

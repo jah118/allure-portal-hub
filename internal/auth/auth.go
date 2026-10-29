@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"testing"
 	"unicode/utf8"
 
 	"allure-portal-hub/internal/model"
@@ -20,6 +21,15 @@ const (
 	passwordIterations       = 600000 // OWASP's PBKDF2-HMAC-SHA256 work factor.
 	maxPasswordBytes         = 1024
 )
+
+// Test binaries hash new passwords cheaply so race-enabled suites stay fast; production is unaffected.
+var newPasswordIterations, minPasswordIterations = passwordIterations, legacyPasswordIterations
+
+func init() {
+	if testing.Testing() {
+		newPasswordIterations, minPasswordIterations = 1000, 1000
+	}
+}
 
 // Hash is the stored form of a high-entropy secret such as a session cookie or project token.
 func Hash(value string) string {
@@ -42,11 +52,11 @@ func Password(value string) (string, error) {
 		return "", err
 	}
 	salt := model.ID()
-	key, err := pbkdf2.Key(sha256.New, value, []byte(salt), passwordIterations, 32)
+	key, err := pbkdf2.Key(sha256.New, value, []byte(salt), newPasswordIterations, 32)
 	if err != nil {
 		return "", err
 	}
-	return passwordScheme + "$" + strconv.Itoa(passwordIterations) + "$" + salt + "$" + hex.EncodeToString(key), nil
+	return passwordScheme + "$" + strconv.Itoa(newPasswordIterations) + "$" + salt + "$" + hex.EncodeToString(key), nil
 }
 
 // CheckPassword compares derived keys in constant time. Legacy credentials keep their original
@@ -61,7 +71,7 @@ func CheckPassword(encoded, value string) bool {
 		var err error
 		iterations, err = strconv.Atoi(parts[1])
 		// Bound stored work factors so malformed hashes cannot request unbounded hashing work.
-		if err != nil || iterations < legacyPasswordIterations || iterations > passwordIterations {
+		if err != nil || iterations < minPasswordIterations || iterations > passwordIterations {
 			return false
 		}
 	}
