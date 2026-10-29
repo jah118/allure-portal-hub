@@ -1,11 +1,21 @@
-name: Verify Allure Portal Hub
-on: [push, pull_request, workflow_dispatch]
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Lets the release workflow verify the tagged commit with these same checks.
+  workflow_call:
 permissions:
   contents: read
+concurrency:
+  # Called from Release, github.* describes the caller, so the group stays per tag.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -14,6 +24,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+          cache: npm
       - run: npm ci --ignore-scripts
       - name: Check Go formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -24,13 +35,38 @@ jobs:
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - run: go test -race ./... -count=1 -timeout 120s
       - run: npm test
+      - run: npm audit --audit-level=high
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
   containers:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Report Storage is published for linux/amd64 only.
+      - if: runner.arch == 'ARM64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: amd64
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+          cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:containers
+  ci:
+    name: CI
+    if: always()
+    needs: [checks, containers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
