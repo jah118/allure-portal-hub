@@ -32,9 +32,12 @@ See [HTTP interfaces](docs/api.md) for the sign-in workflow.
 
 ## Start locally
 
-Requires Docker Compose and the Linux engine. The pinned upstream image is linux/amd64.
+Requires Docker Compose and the Linux engine. The portal and publisher run natively on linux/amd64 and linux/arm64. The
+pinned upstream Storage image is linux/amd64 only, so ARM64 hosts need amd64 emulation (QEMU/binfmt, included in
+Docker Desktop; on Linux run `docker run --privileged --rm tonistiigi/binfmt --install amd64`).
 
-1. Copy `.env.example` to `.env`. Set `ADMIN_PASSWORD` to at least 15 characters (checked only when the first administrator is created). Generate **two separate secrets**:
+1. Copy `.env.example` to `.env`. Set `ADMIN_PASSWORD` to at least 15 characters (checked only when the first
+   administrator is created). Generate **two separate secrets**:
 
    ```sh
    node -e "console.log('STORAGE_BOOTSTRAP_TOKEN='+require('crypto').randomBytes(32).toString('hex'))"
@@ -53,7 +56,8 @@ Requires Docker Compose and the Linux engine. The pinned upstream image is linux
 `STORAGE_BOOTSTRAP_TOKEN` authenticates requests to create storage tokens. Compose passes the same value to the portal
 and to Allure Report Storage as `ACCESS_TOKEN`. `STORAGE_SIGNING_SECRET` is passed only to Storage as `SECRET`, which
 signs and verifies storage access tokens to detect tampering or forgery. Each command in step 1 generates 32 random
-bytes encoded as 64 hexadecimal characters. An illustrative `.env` example (generate your own; do not reuse these values):
+bytes encoded as 64 hexadecimal characters. An illustrative `.env` example (generate your own; do not reuse these
+values):
 
 ```dotenv
 STORAGE_BOOTSTRAP_TOKEN=7b84e92f10c63a5d9e028f4176b3ac80d5f962ea1c7b4038a62df095eb3146c2
@@ -74,6 +78,20 @@ the People page. Disabling a user ends their sessions. Project tokens belong to 
 separately revoked. Administrators can transfer project ownership. The last enabled administrator cannot be removed or
 disabled.
 
+### Run released images
+
+Tagged releases publish `ghcr.io/jah118/allure-portal-hub` (portal) and `ghcr.io/jah118/allure-portal-hub-ci`
+(publisher) for linux/amd64 and linux/arm64. The packages are private: sign in with a GitHub personal access token
+(classic) that has `read:packages` before pulling.
+
+```sh
+echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
+```
+
+Set `PORTAL_IMAGE=ghcr.io/jah118/allure-portal-hub:v0.1.0` in `.env` and start with `docker compose up -d --no-build`.
+Without `PORTAL_IMAGE`, Compose builds the portal locally as before. Pin a version tag rather than `latest` and
+upgrade both volumes' backup first.
+
 ## Publish from CI
 
 The test framework only needs its normal Allure reporter: JUnit/TestNG/Cucumber, NUnit/xUnit, Playwright, and other
@@ -93,8 +111,9 @@ should be serialized by the runner to avoid simultaneous first-comment creation.
 
 ### Woodpecker
 
-Build the CI publisher image with `docker build -f Dockerfile.ci -t YOUR_REGISTRY/allure-portal-hub-ci:VERSION .` and push it to
-your registry. Use that image in a publication step after tests. It runs `ci/publish.mjs` as its entry point and reads
+Use the released publisher image `ghcr.io/jah118/allure-portal-hub-ci:VERSION` (or build `Dockerfile.ci` into your own
+registry). While the package is private, give the Woodpecker agent registry credentials for `ghcr.io` with
+`read:packages`. Use that image in a publication step after tests. It runs `ci/publish.mjs` as its entry point and reads
 the shared workspace's `allure-results` directory.
 
 Copy and adapt [the Woodpecker example](docs/examples/woodpecker.yaml). Create both referenced project secrets,
@@ -109,9 +128,9 @@ the pipeline. All Playwright examples install browsers and their operating-syste
 ### Run the helper directly
 
 Inside a checkout of this repository run `npm ci --ignore-scripts`, then
-`node /path/to/allure-portal-hub/ci/publish.mjs /path/to/allure-results`. Its current directory is the consumer workspace. It
-detects Woodpecker or Gitea/GitHub-compatible CI variables; missing repository, source branch, or PR target information
-is an error.
+`node /path/to/allure-portal-hub/ci/publish.mjs /path/to/allure-results`. Its current directory is the consumer
+workspace. It detects Woodpecker or Gitea/GitHub-compatible CI variables; missing repository, source branch, or PR
+target information is an error.
 
 The helper produces `allure-report/summary.md`, publishes unchanged Awesome report assets, and optionally updates a
 marked Gitea PR comment. Comment failure is reported as a failed publication step even if the report itself has already
@@ -208,8 +227,8 @@ but the artifact may attempt that external request when online.
 
 Use separate hostnames, such as `hub.example.com` and `reports.example.com`. Set `BASE_URL` and `REPORT_BASE_URL` in
 `.env` before creating tokens. Configure your reverse proxy or ingress to provide HTTPS and route the portal hostname
-to `127.0.0.1:8080` and the reports hostname to `127.0.0.1:8081`. If your proxy is containerized, attach it to the Compose
-network and use `portal:8080` / `portal:8081` instead of loopback. Never expose the Storage container directly.
+to `127.0.0.1:8080` and the reports hostname to `127.0.0.1:8081`. If your proxy is containerized, attach it to the
+Compose network and use `portal:8080` / `portal:8081` instead of loopback. Never expose the Storage container directly.
 
 The Go application exposes management routes only on its portal listener. Report responses cannot set portal cookies;
 writes require a valid project token, and management mutations require a session and CSRF token. Production
@@ -221,12 +240,12 @@ Neither reads the other's database. The gateway registers projects with Storage 
 as they are published. Importing an existing Storage instance is unsupported because upstream has no structured
 report-listing API. Use fresh volumes.
 
-Login CPU protection allows 60 attempts per minute across the whole instance and 5 per minute per username. This suits a small trusted audience; busy
-public deployments need per-client limits at a trusted reverse proxy.
+Login CPU protection allows 60 attempts per minute across the whole instance and 5 per minute per username. This suits a
+small trusted audience; busy public deployments need per-client limits at a trusted reverse proxy.
 
-Storage keeps **100 completed reports per branch by default**, preserving the newest. History retrieval defaults to 10 points and
-is separate from retention. By default, portal reconciliation runs every minute, retries project/report deletion, notices native
-expiry, and removes drafts after 24 hours of inactivity. Expired/deleted report IDs cannot be reused. Completed report
+Storage keeps **100 completed reports per branch by default**, preserving the newest. History retrieval defaults to 10
+points and is separate from retention. By default, portal reconciliation runs every minute, retries project/report
+deletion, notices native expiry, and removes drafts after 24 hours of inactivity. Expired/deleted report IDs cannot be reused. Completed report
 contents cannot be changed. Project deletion immediately disables publishing and revokes credentials, then removes
 indexed reports in the background.
 
@@ -256,15 +275,15 @@ volume usage.
 | `LOG_LEVEL`                    | `info` (default), `debug`, `warn` or `error`; `debug` adds successful reads to the request log                                     |
 | `LOG_FORMAT`                   | `json` (default) or `text`                                                                                                         |
 
-| Lifecycle setting | Default | Behavior |
-|---|---|---|
-| `RECONCILE_INTERVAL` | `1m` | Time between background repair passes |
-| `RECONCILE_TIMEOUT` | `50s` | Maximum duration of one pass |
-| `RECONCILE_ITEM_TIMEOUT` | `5s` | Maximum duration of one repair item |
-| `DRAFT_TTL` | `24h` | Inactive unfinished-report lifetime before cleanup |
-| `SHUTDOWN_TIMEOUT` | `20s` | Grace period for HTTP shutdown |
-| `SESSION_TTL` | `12h` | Lifetime of newly created sign-in sessions |
-| `REPORT_RETENTION_MAX_REPORTS_PER_BRANCH` | `100` | Storage-owned completed-report retention in Compose |
+| Lifecycle setting                         | Default | Behavior                                            |
+|-------------------------------------------|---------|-----------------------------------------------------|
+| `RECONCILE_INTERVAL`                      | `1m`    | Time between background repair passes               |
+| `RECONCILE_TIMEOUT`                       | `50s`   | Maximum duration of one pass                        |
+| `RECONCILE_ITEM_TIMEOUT`                  | `5s`    | Maximum duration of one repair item                 |
+| `DRAFT_TTL`                               | `24h`   | Inactive unfinished-report lifetime before cleanup  |
+| `SHUTDOWN_TIMEOUT`                        | `20s`   | Grace period for HTTP shutdown                      |
+| `SESSION_TTL`                             | `12h`   | Lifetime of newly created sign-in sessions          |
+| `REPORT_RETENTION_MAX_REPORTS_PER_BRANCH` | `100`   | Storage-owned completed-report retention in Compose |
 
 Duration settings accept Go durations such as `30s`, `10m`, or `24h`. All must be positive;
 `SESSION_TTL` must be a whole number of seconds, and
@@ -302,11 +321,17 @@ access and token revocation.
 
 ## Development and verification
 
-[The repository workflow](.github/workflows/ci.yaml) runs Go vet/race tests, publisher tests, OpenAPI validation and the
-full container integration on Linux, with pinned actions and read-only repository permissions. Gitea's default workflow
-directories include `.github/workflows`; use a trusted runner with Go/Node action support and Linux Docker access for
-the container job. Hosted runner execution remains pending while this repository stays
-local. [Gitea configuration](https://docs.gitea.com/administration/config-cheat-sheet/).
+[The CI workflow](.github/workflows/ci.yaml) runs on pushes to `main`, on pull requests, on demand from the Actions
+tab, and from [the release workflow](.github/workflows/release.yaml). A new push to a pull request cancels its older
+run. It checks formatting, generated OpenAPI code, `go vet`, Staticcheck, Go race tests, JavaScript tests,
+`npm audit --audit-level=high` and `govulncheck`, then runs the container integration natively on `ubuntu-24.04` and
+`ubuntu-24.04-arm` (Storage under amd64 emulation on ARM64). The aggregate `CI` check fails when any job fails or is
+skipped; require it in the `main` branch rule. Actions are commit-pinned and the workflow token is read-only.
+
+### Releases
+
+Push a `vX.Y.Z` or `vX.Y.Z-rc.N` tag from `main`; the workflow builds the images and creates the GitHub release. See
+[Releasing](docs/releasing.md) for the full process and how to recover from a failed release.
 
 Requires Go 1.27+, Node 22+ and GNU Make. `make help` lists every task. Common ones:
 
@@ -332,8 +357,8 @@ go build -o .local/allure-portal-hub ./cmd/allure-portal-hub
 npm run test:integration
 ```
 
-On Windows, use `.local/allure-portal-hub.exe` as the build output. `STORAGE_SOURCE_DIR` can point to another built upstream
-checkout. The test uses free loopback ports and temporary directories below `.local`, then stops its processes and
+On Windows, use `.local/allure-portal-hub.exe` as the build output. `STORAGE_SOURCE_DIR` can point to another built
+upstream checkout. The test uses free loopback ports and temporary directories below `.local`, then stops its processes and
 removes its generated data. `KEEP_INTEGRATION=true` preserves test data for inspection.
 
 Fixtures represent Java/JUnit, C#/NUnit, and JavaScript/Playwright result files; this check runs the official generator
@@ -350,8 +375,21 @@ hosted Woodpecker/Gitea Actions runner.
 ## Follow upstream
 
 Current pins: Allure **3.22.1**, Storage **1.1.2** (immutable container digest), official GitHub action **0.11.3**
-(commit SHA). Update `package.json` and `package-lock.json`, the Storage image/tag/digest in `compose.yaml`, and action
-examples together with the compatibility test. No Allure report HTML or upstream Storage source is patched.
+(commit SHA). No Allure report HTML or upstream Storage source is patched.
+
+[Renovate](renovate.json) opens dependency PRs on Monday mornings (Europe/Copenhagen), at most five at a time, and
+lists everything on its Dependency Dashboard issue. It covers Go modules and inline Go tools, npm (including
+overrides), Dockerfiles, Compose, workflows, the composite action, the examples and the integration-test images,
+keeping action SHAs and image digests pinned. Non-major updates are grouped per ecosystem; `allure` and
+`@allurereport/ci` move together; majors and Storage arrive as separate PRs. Security fixes skip the schedule. Every
+merge is manual and needs a green `CI` check.
+
+Two upgrades need manual work:
+
+- **oapi-codegen**: run `make openapi` on the Renovate branch and commit `internal/api/api.gen.go`; CI rejects stale
+  generated code.
+- **Scalar**: not managed by Renovate. Change the version in `internal/portal/web/docs.html` and the
+  `script-src` policy in `internal/portal/docs.go`, and replace the `integrity` hash, in one commit.
 
 The npm dependency tree overrides DOMPurify to **3.4.17** for the published security fix. **Allure 3.22.1 also ships
 prebuilt browser assets containing DOMPurify 3.4.16; npm overrides do not rebuild those assets.** Keep report content
