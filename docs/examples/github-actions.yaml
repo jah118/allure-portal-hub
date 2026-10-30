@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps
       - run: npx playwright test
+      # allurerc.mjs is a copy of this repository's ci/allurerc.mjs; it enables publishing with ALLURE_TOKEN.
       - name: Generate and publish
         if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         run: npx --no-install allure generate allure-results --config allurerc.mjs
