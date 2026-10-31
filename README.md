@@ -185,9 +185,15 @@ node ~/allure-portal-hub/ci/local.mjs target/allure-results
 
 ```powershell
 # PowerShell
+$hub = "C:\path\to\allure-portal-hub"
 $env:ALLURE_TOKEN = "ars1...."
-node $HOME\allure-portal-hub\ci\local.mjs build\allure-results
+.\mvnw.cmd clean test
+node "$hub\ci\local.mjs" target\allure-results
 ```
+
+Use a fresh results directory for each test run. Allure adapters can leave files from earlier runs behind; publishing
+that directory again can mix old results into the new report. Maven's `clean test` clears `target` first. To preserve
+other build output, give the adapter a new results directory for each run instead.
 
 | Test stack                                   | Default results directory                        |
 |----------------------------------------------|--------------------------------------------------|
@@ -202,7 +208,7 @@ apply, and these optional overrides fill the values git cannot provide:
 
 | Variable                              | Use                                                                                  |
 |---------------------------------------|--------------------------------------------------------------------------------------|
-| `GITHUB_SERVER_URL`                   | Forge web origin; defaults to `https://<remote host>`, set it for plain-http forges  |
+| `GITHUB_SERVER_URL`                   | Forge web origin; preserves HTTP(S) remote origins, defaults to HTTPS for SSH remotes |
 | `GITHUB_REPOSITORY`                   | `owner/repo` when the remote path has subgroups or differs from the forge repository |
 | `GITHUB_REF_NAME`                     | Branch name; required on a detached `HEAD`                                           |
 | `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `GITEA_TOKEN` to comment       |

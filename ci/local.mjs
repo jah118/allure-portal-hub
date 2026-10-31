@@ -11,15 +11,18 @@ import { publish } from "./publish.mjs";
 export function repository(remote) {
   const scp = /^[^@/]+@([^:/]+):(.+)$/.exec(remote);
   const url = new URL(scp ? `https://${scp[1]}/${scp[2]}` : remote);
-  const repo = url.pathname.replace(/^\/|\.git$|\/$/g, "");
-  return { server: `https://${url.hostname}`, repo };
+  const repo = url.pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  const server = ["http:", "https:"].includes(url.protocol)
+    ? url.origin
+    : `https://${url.hostname}`;
+  return { server, repo };
 }
 
 export function localEnvironment(env = process.env, git = gitOutput) {
   const { server, repo } = repository(git("remote", "get-url", "origin"));
   const branch = env.GITHUB_REF_NAME || git("rev-parse", "--abbrev-ref", "HEAD");
   if (branch === "HEAD") throw new Error("Detached HEAD: set GITHUB_REF_NAME to the branch name");
-  // Explicit variables win, e.g. GITHUB_SERVER_URL=http://... for a plain-http forge.
+  // Explicit variables win, e.g. when the forge's web origin differs from its SSH remote.
   return {
     GITHUB_SERVER_URL: server,
     GITHUB_REPOSITORY: repo,

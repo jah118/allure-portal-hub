@@ -26,10 +26,12 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
   const event = eventPath ? JSON.parse(await readFile(eventPath, "utf8")) : {};
   const m = metadata(env, event);
   const output = resolve(env.ALLURE_OUTPUT || "allure-report");
+  // A config/startup failure can leave the previous run's published summary in place.
+  const previous = new Set((await createReportContext(output)).reports.map((r) => r.remoteHref));
 
   const status = generate(env, m, args.length ? args : ["allure-results"], output);
   const context = await createReportContext(output);
-  const report = publishedReport(context, env.ALLURE_TOKEN);
+  const report = publishedReport(context, env.ALLURE_TOKEN, previous);
   console.log(`Published: ${report.href}`);
 
   const meta = await fetch(`${report.origin}/api/reports/${report.id}/metadata`, {
@@ -81,8 +83,10 @@ function generate(env, m, resultDirs, output) {
 }
 
 // publishedReport checks that Allure published to the origin the project token belongs to.
-function publishedReport(context, token) {
-  const published = context.reports.filter((r) => r.published && r.remoteHref);
+function publishedReport(context, token, previous) {
+  const published = context.reports.filter(
+    (r) => r.published && r.remoteHref && !previous.has(r.remoteHref),
+  );
   if (!published.length) throw new Error("No published Allure report was confirmed");
   const parts = token.split(".");
   if (parts.length !== 3 || parts[0] !== "ars1") {

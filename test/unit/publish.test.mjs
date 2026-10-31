@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { publish } from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
@@ -125,4 +128,47 @@ test("Gitea rejects failed identity lookups before changing comments", async () 
 test("missing publishing secrets skip only when explicitly requested", async () => {
   await assert.rejects(publish({}, []), /ALLURE_TOKEN is required/);
   assert.equal(await publish({ ALLURE_SKIP_WITHOUT_TOKEN: "true" }, []), 0);
+});
+
+test("failed generation cannot reuse a previously published report", async () => {
+  const output = await mkdtemp(join(tmpdir(), "allure-stale-publication-"));
+  const fetcher = globalThis.fetch;
+  let metadataRequests = 0;
+  globalThis.fetch = async () => {
+    metadataRequests++;
+    return { ok: true };
+  };
+  try {
+    await writeFile(
+      join(output, "summary.json"),
+      JSON.stringify({
+        name: "Previous run",
+        stats: { total: 1, passed: 1 },
+        published: true,
+        remoteHref: "http://localhost:8081/previous/awesome/index.html",
+      }),
+    );
+    const payload = Buffer.from(JSON.stringify({ url: "http://localhost:8081" })).toString(
+      "base64url",
+    );
+    await assert.rejects(
+      publish(
+        {
+          ...process.env,
+          ALLURE_TOKEN: `ars1.${payload}.test`,
+          ALLURE_OUTPUT: output,
+          ALLURE_CONFIG: join(output, "missing-config.mjs"),
+          GITHUB_SERVER_URL: "https://git.example",
+          GITHUB_REPOSITORY: "team/app",
+          GITHUB_REF_NAME: "main",
+        },
+        [join(output, "missing-results")],
+      ),
+      /No published Allure report was confirmed/,
+    );
+    assert.equal(metadataRequests, 0, "an old report must not receive this run's metadata");
+  } finally {
+    globalThis.fetch = fetcher;
+    await rm(output, { recursive: true, force: true });
+  }
 });

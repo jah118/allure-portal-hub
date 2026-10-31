@@ -11,6 +11,17 @@ test("git remotes map to the forge web URL and owner/repository", () => {
   assert.deepEqual(repository("ssh://git@git.example:2222/team/app.git"), want);
 });
 
+test("HTTP remotes preserve the web scheme and port and normalize a trailing slash", () => {
+  assert.deepEqual(repository("http://localhost:3000/team/app.git"), {
+    server: "http://localhost:3000",
+    repo: "team/app",
+  });
+  assert.deepEqual(repository("https://user:secret@git.example:8443/team/app.git/"), {
+    server: "https://git.example:8443",
+    repo: "team/app",
+  });
+});
+
 test("local environment comes from git and explicit variables win", () => {
   const git = (...args) =>
     ({
