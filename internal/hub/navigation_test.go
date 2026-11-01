@@ -58,7 +58,7 @@ func TestReportViewerNavigation(t *testing.T) {
 			t.Fatal(id, w.Code)
 		}
 	}
-	if w := request(h.Reports(), "GET", "/viewer.css", "", nil); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") {
+	if w := request(h.Reports(), "GET", "/-/viewer.css", "", nil); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") {
 		t.Fatal(w.Code, w.Header())
 	}
 	if err := h.Store.MarkProjectDeleting(ctx, "one"); err != nil {

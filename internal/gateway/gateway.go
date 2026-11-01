@@ -60,7 +60,7 @@ func (g *Gateway) Handler() http.Handler {
 	reports.HandleFunc("GET /{$}", g.home)
 	reports.Handle("GET /reports/tree", g.proxy)
 	reports.HandleFunc("GET /-/view/{id}", g.viewer)
-	reports.HandleFunc("GET /viewer.css", viewerAsset("viewer.css", "text/css; charset=utf-8"))
+	reports.HandleFunc("GET /-/viewer.css", viewerAsset("viewer.css", "text/css; charset=utf-8"))
 	reports.HandleFunc("GET /-/viewer.js", viewerAsset("viewer.js", "text/javascript; charset=utf-8"))
 	reports.HandleFunc("GET /assets/{path...}", g.asset)
 	reports.HandleFunc("GET /{id}", g.report)
