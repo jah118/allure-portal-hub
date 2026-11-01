@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"allure-portal-hub/internal/auth"
 )
 
 // Databases created before goose tracked PRAGMA user_version: 0 (initial schema) or 2 (with
@@ -15,6 +17,43 @@ func TestPublicationMigrationPreservesExistingReports(t *testing.T) {
 		"version 2": "ALTER TABLE reports ADD COLUMN publication_error TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;",
 	} {
 		t.Run(name, func(t *testing.T) { testLegacyMigration(t, legacy) })
+	}
+}
+
+func TestOldPasswordHashesKeepWorkingAfterMigration(t *testing.T) {
+	ctx := context.Background()
+	// Independently generated with Python hashlib.pbkdf2_hmac.
+	const hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$78e0454d296908a98a487a92cd1b7f6bb01bac7003d875df30307ff0ce51fe26"
+	filename := filepath.Join(t.TempDir(), "existing.sqlite")
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := migrations.ReadFile("migrations/001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO users VALUES('old','old',?,'admin',1),('new','new',?,'admin',1),('other','other','other','admin',1)`,
+		"pbkdf2-sha256$"+hash, "pbkdf2-sha256$600000$"+hash); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DB.Close()
+	for _, name := range []string{"old", "new"} {
+		u, err := s.UserByName(ctx, name)
+		if err != nil || u.PasswordHash != "pbkdf2-sha256$600000$"+hash || !auth.CheckPassword(u.PasswordHash, "legacy-pass!") {
+			t.Fatal(name, "cannot sign in after migration", err)
+		}
+	}
+	if u, err := s.UserByName(ctx, "other"); err != nil || u.PasswordHash != "other" {
+		t.Fatal("migration changed an unknown hash", u.PasswordHash, err)
 	}
 }
 

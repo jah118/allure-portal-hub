@@ -16,14 +16,13 @@ import (
 )
 
 const (
-	passwordScheme           = "pbkdf2-sha256"
-	legacyPasswordIterations = 600000
-	passwordIterations       = 600000 // OWASP's PBKDF2-HMAC-SHA256 work factor.
-	maxPasswordBytes         = 1024
+	passwordScheme     = "pbkdf2-sha256"
+	passwordIterations = 600000 // OWASP's PBKDF2-HMAC-SHA256 work factor.
+	maxPasswordBytes   = 1024
 )
 
 // Test binaries hash new passwords cheaply so race-enabled suites stay fast; production is unaffected.
-var newPasswordIterations, minPasswordIterations = passwordIterations, legacyPasswordIterations
+var newPasswordIterations, minPasswordIterations = passwordIterations, passwordIterations
 
 func init() {
 	if testing.Testing() {
@@ -59,31 +58,27 @@ func Password(value string) (string, error) {
 	return passwordScheme + "$" + strconv.Itoa(newPasswordIterations) + "$" + salt + "$" + hex.EncodeToString(key), nil
 }
 
-// CheckPassword compares derived keys in constant time. Legacy credentials keep their original
-// work factor and remain usable even when they do not meet the new-password policy.
+// CheckPassword compares derived keys in constant time. Existing credentials remain usable even when
+// they do not meet the new-password policy.
 func CheckPassword(encoded, value string) bool {
 	parts := strings.Split(encoded, "$")
-	if (len(parts) != 3 && len(parts) != 4) || parts[0] != passwordScheme || len(value) > maxPasswordBytes {
+	if len(parts) != 4 || parts[0] != passwordScheme || len(value) > maxPasswordBytes {
 		return false
 	}
-	iterations := legacyPasswordIterations
-	if len(parts) == 4 {
-		var err error
-		iterations, err = strconv.Atoi(parts[1])
-		// Bound stored work factors so malformed hashes cannot request unbounded hashing work.
-		if err != nil || iterations < minPasswordIterations || iterations > passwordIterations {
-			return false
-		}
+	iterations, err := strconv.Atoi(parts[1])
+	// Bound stored work factors so malformed hashes cannot request unbounded hashing work.
+	if err != nil || iterations < minPasswordIterations || iterations > passwordIterations {
+		return false
 	}
-	salt, err := hex.DecodeString(parts[len(parts)-2])
+	salt, err := hex.DecodeString(parts[2])
 	if err != nil || len(salt) != 32 {
 		return false
 	}
-	expected, err := hex.DecodeString(parts[len(parts)-1])
+	expected, err := hex.DecodeString(parts[3])
 	if err != nil || len(expected) != sha256.Size {
 		return false
 	}
-	key, err := pbkdf2.Key(sha256.New, value, []byte(parts[len(parts)-2]), iterations, sha256.Size)
+	key, err := pbkdf2.Key(sha256.New, value, []byte(parts[2]), iterations, sha256.Size)
 	if err != nil {
 		return false
 	}
