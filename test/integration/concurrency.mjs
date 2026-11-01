@@ -391,18 +391,6 @@ try {
   assert.equal(new Set([...page1, ...page2].map((r) => r.id)).size, 124);
   const historyPage = await (await request(`${portal}/p/load-0`)).text();
   assert.match(historyPage, /Older reports/);
-  results.checks = [
-    "25 distinct signed-in users mixed with anonymous readers",
-    "pagination across 124 reports without gaps or duplicates",
-    "3 projects, 2 branches, 12 real CLI reports, 100 tests each",
-    "120 native publications, 12 publishers",
-    "project isolation",
-    "latest redirect and branch filtering",
-    "project search",
-    "all reports ready",
-  ];
-  results.portal = portal;
-  results.reports = reports;
   await writeFile(join(dir, "results.json"), JSON.stringify(results, null, 2));
   console.log(`PASS. Results: ${join(dir, "results.json")}`);
 } finally {
