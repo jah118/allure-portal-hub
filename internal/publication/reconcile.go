@@ -79,7 +79,7 @@ func (s *Service) reconcileRun(ctx context.Context, snapshot model.Run) error {
 			return err
 		}
 		if !p.Deleting {
-			if exists, _, err = s.Storage.Probe(ctx, snapshot.ID); err != nil {
+			if exists, err = s.Storage.Probe(ctx, snapshot.ID); err != nil {
 				return err
 			}
 		}

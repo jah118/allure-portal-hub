@@ -24,7 +24,7 @@ func TestDraftEntrypointDoesNotProveCompletion(t *testing.T) {
 	if w := request(h.Reports(), "POST", "/api/reports/pending/complete", token, payload); w.Code != 502 {
 		t.Fatal("expected failed native completion", w.Code, w.Body)
 	}
-	if visible, _, err := h.Storage.Probe(ctx, "pending"); err != nil || !visible {
+	if visible, err := h.Storage.Probe(ctx, "pending"); err != nil || !visible {
 		t.Fatal("upstream must expose the draft index for this regression", visible, err)
 	}
 	if err := h.Reconcile(ctx); err == nil {
