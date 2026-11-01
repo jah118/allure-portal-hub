@@ -82,6 +82,10 @@ func (s *Service) reconcileRun(ctx context.Context, snapshot model.Run) error {
 			if exists, err = s.Storage.Probe(ctx, snapshot.ID); err != nil {
 				return err
 			}
+			// A healthy report changes nothing, so it must not make uploads wait for the lock.
+			if exists {
+				return nil
+			}
 		}
 	}
 	// Network probes do not block publishing. Re-read under the upload/deletion lock before changing state.
