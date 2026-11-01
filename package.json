@@ -10,6 +10,7 @@
     "test": "node --test \"test/unit/*.test.mjs\"",
     "test:integration": "node test/integration/storage.mjs",
     "test:containers": "node test/integration/containers.mjs",
+    "test:concurrency": "node test/integration/concurrency.mjs",
     "format": "prettier --write \"**/*.{js,mjs,css}\"",
     "format:check": "prettier --check \"**/*.{js,mjs,css}\""
   },

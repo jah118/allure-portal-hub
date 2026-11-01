@@ -378,6 +378,10 @@ comment creation/update behind `/forge`, checks developer ownership and session 
 restart/revocation. Test containers and volumes are removed afterward. This checks the publishing integration, not a
 hosted Woodpecker/Gitea Actions runner.
 
+For an isolated multi-project publishing and HTTP concurrency check, run `npm run test:concurrency` with Go and Docker
+available. See [the measured workload and capacity limits](docs/concurrency-testing.md); this test leaves its results
+under `.local/concurrency-*` and removes its disposable Storage container afterward.
+
 ## Follow upstream
 
 Current pins: Allure **3.22.1**, Storage **1.1.2** (immutable container digest), official GitHub action **0.11.3**
