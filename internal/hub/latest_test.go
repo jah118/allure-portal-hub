@@ -46,7 +46,7 @@ func TestLatestReportFeedbackAndNavigation(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ path, api, id string }{{"/p/one/latest", "/api/v1/projects/one/latest", "latest-main"}, {path, apiPath, "latest-feature"}} {
-		want := h.Config.ReportBaseURL + "/" + tc.id
+		want := h.Config.ReportBaseURL + "/-/view/" + tc.id
 		w = do(tc.path, "text/html")
 		if w.Code != 302 || w.Header().Get("Location") != want {
 			t.Fatal("available report did not redirect", w.Code, w.Header())

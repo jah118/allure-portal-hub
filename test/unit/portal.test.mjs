@@ -8,6 +8,79 @@ const source = await readFile(
   "utf8",
 );
 
+test("project switcher filters name and slug and Escape returns focus", () => {
+  const options = [
+    { textContent: "Payments payments-api" },
+    { textContent: "Checkout checkout-web" },
+  ];
+  const handlers = {};
+  const search = {
+    hidden: true,
+    value: "",
+    addEventListener: (event, fn) => {
+      handlers[event] = fn;
+    },
+  };
+  const empty = { hidden: true };
+  let focused = false;
+  const switcher = {
+    open: true,
+    querySelector: (selector) =>
+      selector === "[data-project-search]"
+        ? search
+        : selector === "[data-project-empty]"
+          ? empty
+          : {
+              focus: () => {
+                focused = true;
+              },
+            },
+    querySelectorAll: () => options,
+    addEventListener: (event, fn) => {
+      handlers[event] = fn;
+    },
+  };
+  runInNewContext(source, {
+    document: {
+      addEventListener: () => {},
+      getElementById: () => null,
+      querySelectorAll: (selector) => (selector === "[data-project-switcher]" ? [switcher] : []),
+    },
+  });
+  assert.equal(search.hidden, false);
+  for (const query of ["PAYMENTS", "payments-api"]) {
+    search.value = query;
+    handlers.input();
+    assert.equal(options[0].hidden, false);
+    assert.equal(options[1].hidden, true);
+    assert.equal(empty.hidden, true);
+  }
+  search.value = "missing";
+  handlers.input();
+  assert.equal(empty.hidden, false);
+  search.value = "";
+  handlers.input();
+  assert.ok(options.every((option) => !option.hidden));
+  assert.equal(empty.hidden, true);
+  search.value = "payments";
+  handlers.input();
+  let prevented = false;
+  handlers.keydown({
+    key: "Escape",
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  // Simulate the browser clearing a search input unless the key's default was prevented.
+  if (!prevented) search.value = "";
+  assert.equal(switcher.open, false);
+  switcher.open = true;
+  assert.equal(search.value, "payments");
+  assert.equal(options[0].hidden, false);
+  assert.equal(options[1].hidden, true);
+  assert.equal(focused, true);
+});
+
 test("muted text has readable contrast on page, panel and table backgrounds", async () => {
   const css = await readFile(
     new URL("../../internal/portal/web/static/style.css", import.meta.url),
@@ -81,7 +154,7 @@ test("pending project cards retry failures and disappear only after deletion com
     document: {
       addEventListener: () => {},
       getElementById: () => null,
-      querySelectorAll: () => [card],
+      querySelectorAll: (selector) => (selector === "[data-deleting]" ? [card] : []),
     },
     setTimeout: (fn, delay) => {
       assert.equal(delay, 3000);

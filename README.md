@@ -4,6 +4,10 @@ A Go portal for multiple projects, backed by the official **Allure Report 3** ge
 CI generates reports; the server hosts them, protects publishing, and provides a public project dashboard and
 administration UI.
 
+Project history pages include a searchable project switcher. Opening a report from the portal shows a compact viewer
+toolbar with links back to its project and branch, to all projects, and to the native report. Existing direct report
+URLs and CI publication links continue to serve unchanged Allure content.
+
 Inspired by [fescobar/allure-docker-service](https://github.com/fescobar/allure-docker-service) and its multi-project
 report hosting. This implementation uses Allure 3 generation in CI and official Report Storage, with a Go project and
 administration UI. See the [feature comparison and next steps](docs/feature-comparison.md).
@@ -377,6 +381,10 @@ Woodpecker and Gitea environments. It also starts disposable official Gitea and 
 comment creation/update behind `/forge`, checks developer ownership and session disabling, and verifies
 restart/revocation. Test containers and volumes are removed afterward. This checks the publishing integration, not a
 hosted Woodpecker/Gitea Actions runner.
+
+For an isolated multi-project publishing and HTTP concurrency check, run `npm run test:concurrency` with Go and Docker
+available. See [the measured workload and capacity limits](docs/concurrency-testing.md). The test leaves results under
+`.local/concurrency-*` and removes its disposable Storage container afterward.
 
 ## Follow upstream
 

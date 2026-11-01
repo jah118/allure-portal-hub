@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{.Name}} · Report · Allure Portal Hub</title>
+  <link rel="stylesheet" href="/viewer.css">
+  <script src="/-/viewer.js" defer></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Report navigation">
+      <a href="{{.ProjectURL}}">← Back to project</a>
+      <a href="{{.PortalURL}}">All projects</a>
+    </nav>
+    <div class="context"><strong>{{.Name}}</strong><span>{{.Branch}}</span></div>
+    <a id="direct-report" href="{{.ReportURL}}">Open report directly ↗</a>
+  </header>
+  <iframe id="report" src="{{.ReportURL}}" title="Allure report for {{.Name}}, branch {{.Branch}}" allowfullscreen></iframe>
+</body>
+</html>

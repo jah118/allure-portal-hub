@@ -61,18 +61,24 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		branches = append(branches, branch)
 	}
 	next := int64(0)
+	links, err := p.store.ProjectLinks(ctx)
+	if err != nil {
+		p.deny(w, r, http.StatusInternalServerError, "cannot list projects")
+		return
+	}
 	if len(runs) == store.RunsPageSize {
 		next = runs[len(runs)-1].Sequence
 	}
 	p.render(w, r, "project", page{
-		Title:       project.Name,
-		Project:     project,
-		Runs:        runs,
-		Branch:      branch,
-		Branches:    branches,
-		Before:      next,
-		LatestError: latestError,
-		Status:      status,
+		Title:        project.Name,
+		Project:      project,
+		Runs:         runs,
+		Branch:       branch,
+		Branches:     branches,
+		Before:       next,
+		LatestError:  latestError,
+		ProjectLinks: links,
+		Status:       status,
 	})
 }
 
@@ -102,7 +108,7 @@ func (p *Portal) latestURL(ctx context.Context, slug, branch string) (string, er
 	if err != nil {
 		return "", fail(http.StatusInternalServerError, "cannot load the latest report")
 	}
-	return p.config.ReportBaseURL + "/" + run.ID, nil
+	return p.config.ReportBaseURL + "/-/view/" + run.ID, nil
 }
 
 // signedIn sends anonymous visitors of management pages to the sign-in page.

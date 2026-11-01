@@ -28,6 +28,15 @@ func (s *Store) Projects(ctx context.Context) ([]model.Project, error) {
 	return collect(ctx, s.DB, scanProject, `SELECT `+projectCols+projectFrom+` ORDER BY p.name,p.slug`)
 }
 
+// ProjectLinks lists public navigation labels without loading report counts or ownership details.
+func (s *Store) ProjectLinks(ctx context.Context) ([]model.Project, error) {
+	return collect(ctx, s.DB, func(row scanner) (model.Project, error) {
+		var p model.Project
+		err := row.Scan(&p.Slug, &p.Name)
+		return p, err
+	}, `SELECT slug,name FROM projects WHERE deleting=0 ORDER BY name,slug`)
+}
+
 func (s *Store) SaveProject(ctx context.Context, p model.Project, create bool) error {
 	if err := p.Validate(); err != nil {
 		return err

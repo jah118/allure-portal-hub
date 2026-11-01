@@ -13,13 +13,20 @@ fields, security requirements, origin substitution, and documentation isolation.
 Scalar's version and SHA-384 integrity hash together; verify both when upgrading. The UI needs jsDelivr access; the spec
 download has no CDN dependency.
 
-All routes below use the **portal origin**, except the native publishing routes. Public JSON contains only
+All routes below use the **portal origin**, except the native publishing and report-viewer routes. Public JSON contains only
 report/project metadata. JSON request errors have `{ "error": "message" }`. Browser form errors return HTML with the
 same error status and preserve non-secret form values; passwords are never echoed back.
 
 Catalog reports may contain an optional `publicationError` with a safe recovery message. It clears after a successful
 retry. Diagnostics never contain raw upstream responses or tokens. `updatedAt` tracks publication activity; a background
 failed recovery does not extend draft lifetime. The project page also offers known branches as a selector.
+
+Portal report links and latest-report resolution now use `REPORT_BASE_URL/-/view/{id}`. Its toolbar links back to the
+owning project's history with the report branch selected. The viewer embeds the unchanged native report at `/{id}`
+on the report origin; existing native URLs and CI-published URLs remain valid. Only ready reports belonging to a
+non-deleting project have a viewer. No portal session is needed, and the viewer does not load portal credentials.
+The `/-/` prefix cannot collide with a valid native report ID. The direct-report link follows native history
+navigation and includes the currently selected test when opened.
 
 ## Management
 

@@ -284,7 +284,7 @@ try {
   const latest = await fetch(`${portal}/p/sample/latest?branch=feature%2Fpr`, {
     redirect: "manual",
   });
-  assert.equal(latest.headers.get("location"), `${reports}/${reportId}`);
+  assert.equal(latest.headers.get("location"), `${reports}/-/view/${reportId}`);
   assert.equal((await fetch(`${reports}/${reportId}/awesome/index.html`)).status, 200);
   const attachmentList = await json(`${portal}/api/v1/projects/sample/reports`);
   assert.equal(attachmentList[0].summary.failed, 1);

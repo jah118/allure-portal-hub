@@ -120,12 +120,13 @@ type page struct {
 	NewUser    model.User
 
 	// project
-	Project     model.Project
-	Runs        []model.Run
-	Branch      string
-	Branches    []string
-	Before      int64
-	LatestError string
+	Project      model.Project
+	Runs         []model.Run
+	Branch       string
+	Branches     []string
+	Before       int64
+	LatestError  string
+	ProjectLinks []model.Project
 
 	// edit and token
 	CreateProject   bool
