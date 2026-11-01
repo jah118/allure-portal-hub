@@ -285,6 +285,9 @@ volume usage.
 | `LOG_LEVEL`                    | `info` (default), `debug`, `warn` or `error`; `debug` adds successful reads to the request log                                     |
 | `LOG_FORMAT`                   | `json` (default) or `text`                                                                                                         |
 
+Requests on the report origin have a fixed three-minute limit, which includes time spent waiting for the publishing
+lock. A 250 MiB file therefore needs roughly 12 Mbit/s or faster, for uploads and for downloading large attachments.
+
 | Lifecycle setting                         | Default | Behavior                                            |
 |-------------------------------------------|---------|-----------------------------------------------------|
 | `RECONCILE_INTERVAL`                      | `1m`    | Time between background repair passes               |
@@ -328,6 +331,11 @@ secrets out of Git. Health is available at `/healthz`; container logs report sta
 
 The integration test performs an offline pair backup, changes the portal state, restores both stores, and checks report
 access and token revocation.
+
+If Storage runs with the wrong or an empty volume, the portal marks every report it cannot find as expired, and expired
+reports are not checked again. After fixing the volume, stop the portal and run
+`UPDATE reports SET state='ready' WHERE state='expired'` on `portal.sqlite` with any SQLite client. Reports that really
+are gone expire again on the next reconciliation pass.
 
 ## Development and verification
 
