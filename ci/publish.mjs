@@ -1,15 +1,16 @@
 // Generates an Allure 3 report from CI results, publishes it through the project token, records
-// CI metadata in the hub and optionally updates the Gitea PR summary.
+// CI metadata in the hub and optionally updates the Gitea, Forgejo or GitLab PR summary.
 //
 //   node ci/publish.mjs [allure-results...]
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { detect, upsertGitlabJobNote } from "@allurereport/ci";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { renderReportSummaryMarkdown } from "@allurereport/ci/report-markdown";
 import { updateComment } from "./lib/gitea.mjs";
-import { ciEnvironment, metadata } from "./lib/metadata.mjs";
+import { allureMetadata, ciEnvironment, metadata, nativeCi } from "./lib/metadata.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TIMEOUT_MS = 30_000;
@@ -24,7 +25,7 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
   }
   const eventPath = env.GITEA_EVENT_PATH || env.GITHUB_EVENT_PATH;
   const event = eventPath ? JSON.parse(await readFile(eventPath, "utf8")) : {};
-  const m = metadata(env, event);
+  const m = nativeCi(env) ? allureMetadata(detect()) : metadata(env, event);
   const output = resolve(env.ALLURE_OUTPUT || "allure-report");
   // A config/startup failure can leave the previous run's published summary in place.
   const previous = new Set((await createReportContext(output)).reports.map((r) => r.remoteHref));
@@ -56,7 +57,7 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
   await writeFile(join(output, "summary.md"), markdown);
   if (m.prNumber && env.ALLURE_COMMENT_TOKEN) {
     try {
-      await updateComment({ ...m, token: env.ALLURE_COMMENT_TOKEN, body: markdown });
+      await updatePrSummary(env, m, context, report, markdown);
     } catch (error) {
       throw new Error(
         `Report is published at ${report.href}, but the PR summary failed: ${error.message}`,
@@ -66,6 +67,17 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
     console.log("PR comment skipped: ALLURE_COMMENT_TOKEN is not set.");
   }
   return status;
+}
+
+export async function updatePrSummary(env, m, context, report, markdown) {
+  const token = env.ALLURE_COMMENT_TOKEN;
+  if (env.GITLAB_CI) {
+    await upsertGitlabJobNote({ token, summary: context, reportUrl: report.href });
+  } else if (["", "gitea", "forgejo"].includes(m.forge)) {
+    await updateComment({ ...m, token, body: markdown });
+  } else {
+    console.log(`PR comment skipped: not supported on ${m.forge}. See allure-report/summary.md.`);
+  }
 }
 
 // generate runs the pinned Allure CLI; its exit status reflects test results, not publication.
