@@ -95,3 +95,20 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestEditPageShowsSetupForEachCI(t *testing.T) {
+	var rendered bytes.Buffer
+	data := page{GiteaSetup: giteaSetup, WoodpeckerSetup: woodpeckerSetup, GitLabSetup: gitlabSetup}
+	if err := renderView(&rendered, "edit", data); err != nil {
+		t.Fatal(err)
+	}
+	got := html.UnescapeString(rendered.String())
+	for _, setup := range []string{giteaSetup, woodpeckerSetup, gitlabSetup} {
+		if !strings.Contains(got, setup) {
+			t.Errorf("edit page is missing setup snippet:\n%s", setup)
+		}
+	}
+	if strings.Contains(got, "GITEA_TOKEN") {
+		t.Error("edit page still names the old comment token")
+	}
+}

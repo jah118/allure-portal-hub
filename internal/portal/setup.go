@@ -19,3 +19,12 @@ const woodpeckerSetup = `- name: allure
   when:
     - status: [success, failure]
       event: [push, pull_request]`
+
+const gitlabSetup = `allure:
+  stage: .post
+  image:
+    name: YOUR_REGISTRY/allure-portal-hub-ci:PINNED_VERSION
+    entrypoint: [""]
+  when: always
+  script:
+    - node /opt/allure-portal-hub/ci/publish.mjs allure-results`

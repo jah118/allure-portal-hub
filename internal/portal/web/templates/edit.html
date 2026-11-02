@@ -49,23 +49,29 @@
   <h2>Connect CI</h2>
   <ol>
     <li>Configure your test framework's official Allure reporter to write <code>allure-results</code>.</li>
-    <li>Create a project token below. Save it as <code>ALLURE_TOKEN</code> in Gitea or <code>allure_token</code> in
-      Woodpecker secrets. It already contains the report server address and is scoped to this project.</li>
+    <li>Create a project token below. Save it as <code>ALLURE_TOKEN</code> in your CI secrets, or
+      <code>allure_token</code> in Woodpecker. It already contains the report server address and is scoped to this
+      project.</li>
     <li>Add the publication step after tests, replacing the publisher repository or image placeholder with your pinned
       deployment.</li>
   </ol>
   <p>Only expose secrets to trusted pipelines. Reports and attachments are public. Woodpecker requires approval and
     explicit PR access to secrets.</p>
-  <p>Optional PR comments need a separate Gitea bot token with <code>read:user</code> and <code>write:issue</code>
-    scopes. Save it as <code>ALLURE_COMMENT_TOKEN</code> in Gitea or <code>allure_comment_token</code> in Woodpecker. Omit
-    its input/mapping when comments are not needed.</p>
+  <p>Optional PR comments need a separate token, saved as <code>ALLURE_COMMENT_TOKEN</code> or
+    <code>allure_comment_token</code> in Woodpecker. On Gitea and Forgejo use a bot token with <code>read:user</code>
+    and <code>write:issue</code> scopes. On GitLab use a project access token with the <code>api</code> scope. Omit its
+    input/mapping when comments are not needed. GitHub comments use the official Allure action; see the README.</p>
   <details>
-    <summary>Gitea Actions publication step</summary>
+    <summary>Gitea / Forgejo Actions publication step</summary>
     <label>Copy into your job's steps<textarea rows="9" readonly spellcheck="false">{{.GiteaSetup}}</textarea></label>
   </details>
   <details>
     <summary>Woodpecker publication step</summary>
     <label>Copy into your pipeline's steps<textarea rows="12" readonly spellcheck="false">{{.WoodpeckerSetup}}</textarea></label>
+  </details>
+  <details>
+    <summary>GitLab CI publication job</summary>
+    <label>Copy into your .gitlab-ci.yml<textarea rows="9" readonly spellcheck="false">{{.GitLabSetup}}</textarea></label>
   </details>
   <p class="muted">Verify the test job produced results before publishing. A report may already be live if a later
     metadata or comment update fails.</p>
@@ -79,7 +85,7 @@
     <form class="inline" method="post" action="/admin/projects/{{.Project.Slug}}/tokens">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <label for="token-name" class="sr-only">Token name</label>
-      <input id="token-name" name="name" value="{{.TokenName}}" placeholder="e.g. Gitea production pipeline" required maxlength="100">
+      <input id="token-name" name="name" value="{{.TokenName}}" placeholder="e.g. Production pipeline" required maxlength="100">
       <button>Create token</button>
     </form>
     {{- range .Tokens}}
