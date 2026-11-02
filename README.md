@@ -34,6 +34,26 @@ from jsDelivr with a pinned integrity hash; the viewer needs internet access, wh
 binary and is available offline. Management pages retain their existing script policy.
 See [HTTP interfaces](docs/api.md) for the sign-in workflow.
 
+## Branch links
+
+Report history provides separate **View branch ↗** and **Filter reports** links. PR links use the URL supplied with
+the run's PR metadata. Local publishing does not discover a PR automatically.
+
+Branch links are automatic for repository URLs on github.com, gitea.com, codeberg.org and gitlab.com. For self-hosted
+or other forges, set **Branch URL template** in project settings: copy a branch URL from your forge and replace the
+branch name with `{branch}`. For example:
+
+| Forge | Example template |
+| --- | --- |
+| GitHub Enterprise | `https://git.example/team/repo/tree/{branch}` |
+| Gitea / Forgejo | `https://git.example/forge/team/repo/src/branch/{branch}` |
+| GitLab | `https://git.example/group/repo/-/tree/{branch}` |
+| Forge using a query parameter | `https://git.example/repo/browse?at={branch}` |
+
+The portal escapes branch names for the path or query, preserving installation prefixes and nested repository paths.
+For unknown hosts without a template, it shows the branch name and report filter without guessing an external link.
+The branch must exist on the forge; publishing a local report does not push your Git branch.
+
 ## Start locally
 
 Requires Docker Compose and the Linux engine. The portal and publisher run natively on linux/amd64 and linux/arm64. The

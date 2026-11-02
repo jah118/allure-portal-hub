@@ -1414,6 +1414,7 @@ components:
       - slug
       - name
       - repositoryUrl
+      - branchUrlTemplate
       - defaultBranch
       - ownerId
       - enabled
@@ -1432,6 +1433,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
@@ -1470,6 +1476,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
@@ -1496,6 +1507,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.

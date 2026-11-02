@@ -13,6 +13,16 @@
         <small>Permanent identifier used in report URLs and CI credentials.</small></label>
       <label>Repository URL<input name="repositoryUrl" value="{{.Project.RepositoryURL}}" type="url"
                                   placeholder="https://git.example.com/team/project"></label>
+      <label>Branch URL template (optional)<input name="branchUrlTemplate" value="{{.Project.BranchURLTemplate}}"
+                                  placeholder="https://git.example.com/team/project/src/branch/{branch}" maxlength="2048">
+        <small>Use {branch} where the branch name belongs. Leave blank for automatic links on github.com, gitea.com, codeberg.org and gitlab.com.</small></label>
+      <details>
+        <summary>Branch links for self-hosted and other forges</summary>
+        <p>Copy a branch URL from your forge and replace the branch name with {branch}.</p>
+        <p>GitHub: https://git.example.com/team/project/tree/{branch}<br>
+          Gitea / Forgejo: https://git.example.com/team/project/src/branch/{branch}<br>
+          GitLab: https://git.example.com/group/project/-/tree/{branch}</p>
+      </details>
       <label>Main branch<input name="defaultBranch" value="{{.Project.DefaultBranch}}" required maxlength="255"></label>
       {{- if .Users}}
       <label>Owner<select name="ownerId">
