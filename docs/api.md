@@ -32,6 +32,7 @@ Latest redirects with 302 when available; a branch with no report returns the pr
 Signed-in users can create projects. Owners manage their projects and tokens; administrators manage all projects and users.
 Token and user listings also require authentication. Token secrets are returned only on creation or rotation.
 See `/docs` for each endpoint and body. Project updates require the full settings; the slug cannot change.
+Project settings include `branchUrlTemplate` for self-hosted forge links; see [branch links](publishing.md#branch-links).
 User updates can leave `password` empty to retain it. Password, role and enabled-status changes end existing sessions.
 
 ## Publishing and report access

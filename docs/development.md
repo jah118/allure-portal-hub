@@ -38,7 +38,9 @@ For the complete container stack instead, run `docker compose up --build -d`.
 | `npm run test:integration` | Real CLI and a local Storage checkout, including history, retention, portable output and paired backup/restore               |
 
 Container tests use disposable services and volumes. Concurrency tests retain logs under `.local/concurrency-*`.
-These checks do not use the deployment's data and do not run hosted CI runners or the actual Java/.NET test runtimes.
+These checks do not use the deployment's data or run the actual Java/.NET test runtimes.
+The container suite exercises Woodpecker, Gitea, Forgejo and GitLab variables and real Gitea comments.
+It does not run hosted CI runners; GitLab notes use a fake API, and GitHub Actions is not exercised by that suite.
 
 To prepare the Storage checkout for `test:integration` without Docker:
 
