@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +26,35 @@ test("Woodpecker PR publishes source branch and compares with target", () => {
   assert.equal(env.DRONE_BRANCH, "feature/a");
   assert.equal(env.DRONE_TARGET_BRANCH, "main");
 });
+test("GitHub Actions keeps Allure's native CI detector", () => {
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_REF: "refs/heads/feature/a",
+    GITHUB_REF_NAME: "feature/a",
+    GITHUB_RUN_ID: "42",
+    GITHUB_SHA: "head-sha",
+  };
+  const childEnv = ciEnvironment(env, metadata(env));
+  assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
+  const ci = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    import { detect } from "@allurereport/ci";
+    const ci = detect();
+    console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha }));
+  `,
+      ],
+      { env: { ...process.env, ...childEnv }, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(ci, { type: "github", branch: "feature/a", commit: "head-sha" });
+});
 test("Gitea aliases and event payload preserve the PR head commit", () => {
   const m = metadata(
     { GITHUB_REPOSITORY: "team/app", GITHUB_SERVER_URL: "https://git.example", GITHUB_RUN_ID: "7" },
@@ -37,6 +67,24 @@ test("Gitea aliases and event payload preserve the PR head commit", () => {
   assert.equal(m.commitSha, "head-sha");
   assert.equal(m.targetBranch, "release");
   assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/7");
+  const env = ciEnvironment({ GITHUB_ACTIONS: "true", GITEA_ACTIONS: "true" }, m);
+  assert.equal(env.DRONE_PULL_REQUEST, "4");
+  assert.equal(env.DRONE_SOURCE_BRANCH, "fix/slash");
+  assert.equal(env.DRONE_TARGET_BRANCH, "release");
+  assert.equal(env.DRONE_COMMIT_SHA, "head-sha");
+});
+test("local PR publication retains the adapter for target-branch history", () => {
+  const env = {
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_SERVER_URL: "https://git.example",
+    GITHUB_REF_NAME: "feature/local",
+    GITEA_PR_NUMBER: "4",
+    GITHUB_BASE_REF: "main",
+  };
+  const childEnv = ciEnvironment(env, metadata(env));
+  assert.equal(childEnv.DRONE_SOURCE_BRANCH, "feature/local");
+  assert.equal(childEnv.DRONE_TARGET_BRANCH, "main");
+  assert.equal(childEnv.DRONE_PULL_REQUEST, "4");
 });
 test("ordinary branches do not use a stale PR baseline", () => {
   const m = metadata({

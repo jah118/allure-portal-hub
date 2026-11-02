@@ -239,6 +239,12 @@ apply, and these optional overrides fill the values git cannot provide:
 
 [The shell example](docs/examples/local-publish.sh) wraps these steps for reuse in other repositories.
 
+Ordinary local publications use Allure's native local Git detection; GitHub Actions uses its native CI detection.
+Gitea, Woodpecker, and local publications with a branch override or PR metadata still use the Drone compatibility
+adapter to preserve branch identity and PR history in the pinned Allure version. Those reports can display a Drone
+icon even though no Drone service is involved. Previously generated reports keep their original CI metadata;
+generate and publish a new report to pick up detection changes.
+
 ### Portable CI artifacts
 
 For offline sharing, run a second generation step

@@ -63,8 +63,13 @@ export function metadata(env, event = {}) {
   };
 }
 
-// Allure has a Drone detector; both runners supply the same semantics through these variables.
+// Use native detection for local runs and GitHub Actions. Unsupported runners still need
+// the Drone adapter to supply publishing identity and PR history to the pinned Allure CLI.
 export function ciEnvironment(env, m) {
+  const nativeLocal =
+    !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
+  const nativeGithub = env.GITHUB_ACTIONS === "true" && env.GITEA_ACTIONS !== "true";
+  if (nativeLocal || nativeGithub) return { ...env };
   return {
     ...env,
     DRONE_SYSTEM_HOST: new URL(m.repositoryUrl).host,
