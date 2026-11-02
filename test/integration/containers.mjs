@@ -320,7 +320,7 @@ try {
   await writeFile(join(results, "empty-attachment.txt"), "");
 
   async function publish(provider, branch, prNumber = "") {
-    const vars = { ALLURE_TOKEN: token, GITEA_TOKEN: gitToken };
+    const vars = { ALLURE_TOKEN: token, ALLURE_COMMENT_TOKEN: gitToken };
     if (provider === "woodpecker")
       Object.assign(vars, {
         CI_PIPELINE_NUMBER: "42",

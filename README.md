@@ -126,7 +126,7 @@ language toolchains; the publication step requires Node 22+ (examples use Node 2
 
 Use this repository's composite `action.yml`, pinned to a commit, after the test step with `if: always()`. It installs
 the exact CLI dependencies, generates/publishes the report, and updates one PR summary comment. Set `ALLURE_TOKEN`
-through the `token` input and a Gitea credential with PR comment permission through `gitea-token`.
+through the `token` input and a Gitea credential with PR comment permission through `comment-token`.
 
 Copy and adapt [the complete workflow example](docs/examples/gitea-actions.yaml). Replace the publisher URL and commit.
 Keep the same-repository PR guard; publishing untrusted fork contributions is outside this version's scope. Prefer a
@@ -141,9 +141,9 @@ registry). While the package is private, give the Woodpecker agent registry cred
 the shared workspace's `allure-results` directory.
 
 Copy and adapt [the Woodpecker example](docs/examples/woodpecker.yaml). Create both referenced project secrets,
-`allure_token` and `allure_gitea_token`, and enable their `push` and `pull_request` events. Require approval for pull
+`allure_token` and `allure_comment_token`, and enable their `push` and `pull_request` events. Require approval for pull
 requests and approve only trusted contributor pipelines before exposing secrets. If you do not need PR comments, remove
-the `GITEA_TOKEN` mapping; if PR publishing is not trusted, restrict the publication step to `event: [push]`.
+the `ALLURE_COMMENT_TOKEN` mapping; if PR publishing is not trusted, restrict the publication step to `event: [push]`.
 
 Woodpecker resolves `from_secret` before launching the image. Missing or event-restricted secrets fail the workflow at
 that stage; the helper cannot skip them. The example runs after either test outcome, and a failed test step still fails
@@ -169,7 +169,7 @@ CI only.
 | Variable                    | Default / behavior                                                                                                               |
 |-----------------------------|----------------------------------------------------------------------------------------------------------------------------------|
 | `ALLURE_TOKEN`              | Required project publishing credential                                                                                           |
-| `GITEA_TOKEN`               | Optional credential for PR comments                                                                                              |
+| `ALLURE_COMMENT_TOKEN`               | Optional credential for PR comments                                                                                              |
 | `ALLURE_CONFIG`             | Optional custom Allure 3 configuration; default `ci/allurerc.mjs`                                                                |
 | `ALLURE_OUTPUT`             | `allure-report` in the consumer workspace; cleaned before generation                                                             |
 | `ALLURE_REPORT_NAME`        | `Allure Report`                                                                                                                  |
@@ -235,7 +235,7 @@ apply, and these optional overrides fill the values git cannot provide:
 | `GITHUB_SERVER_URL`                   | Forge web origin; preserves HTTP(S) remote origins, defaults to HTTPS for SSH remotes |
 | `GITHUB_REPOSITORY`                   | `owner/repo` when the remote path has subgroups or differs from the forge repository |
 | `GITHUB_REF_NAME`                     | Branch name; required on a detached `HEAD`                                           |
-| `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `GITEA_TOKEN` to comment       |
+| `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `ALLURE_COMMENT_TOKEN` to comment       |
 
 [The shell example](docs/examples/local-publish.sh) wraps these steps for reuse in other repositories.
 

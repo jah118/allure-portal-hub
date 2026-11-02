@@ -54,16 +54,16 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
 
   const markdown = renderReportSummaryMarkdown(context);
   await writeFile(join(output, "summary.md"), markdown);
-  if (m.prNumber && env.GITEA_TOKEN) {
+  if (m.prNumber && env.ALLURE_COMMENT_TOKEN) {
     try {
-      await updateComment({ ...m, token: env.GITEA_TOKEN, body: markdown });
+      await updateComment({ ...m, token: env.ALLURE_COMMENT_TOKEN, body: markdown });
     } catch (error) {
       throw new Error(
         `Report is published at ${report.href}, but the PR summary failed: ${error.message}`,
       );
     }
   } else if (m.prNumber) {
-    console.log("PR comment skipped: GITEA_TOKEN is not set.");
+    console.log("PR comment skipped: ALLURE_COMMENT_TOKEN is not set.");
   }
   return status;
 }

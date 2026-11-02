@@ -257,7 +257,7 @@ try {
         ALLURE_TOKEN: tokens[i % 3],
         ALLURE_OUTPUT: output,
         ALLURE_CONFIG: join(root, "ci/allurerc.mjs"),
-        GITEA_TOKEN: "",
+        ALLURE_COMMENT_TOKEN: "",
         GITEA_EVENT_PATH: "",
         GITHUB_EVENT_PATH: "",
         CI_REPO: `team/load-${i % 3}`,
