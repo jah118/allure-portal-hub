@@ -89,6 +89,21 @@ INSERT INTO reports(id,project_slug,branch,name,state,created_at,updated_at) VAL
 		if i == 1 && r.PublicationError != "Safe diagnostic" {
 			t.Fatal("diagnostic did not survive reopening")
 		}
+		p, err := s.Project(ctx, "sample")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const branchTemplate = "https://git.example/forge/team/repo/src/branch/{branch}"
+		if i == 0 && p.BranchURLTemplate != "" {
+			t.Fatal("migration should leave existing projects without a custom branch template")
+		}
+		if i == 1 && p.BranchURLTemplate != branchTemplate {
+			t.Fatal("branch template did not survive reopening")
+		}
+		p.BranchURLTemplate = branchTemplate
+		if err := s.SaveProject(ctx, p, false); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.PublicationError(ctx, r.ID, "Safe diagnostic"); err != nil {
 			t.Fatal(err)
 		}

@@ -248,6 +248,7 @@ func (p *Portal) deleteBranch(w http.ResponseWriter, r *http.Request, user model
 func projectForm(r *http.Request, project model.Project) model.Project {
 	project.Name = r.PostFormValue("name")
 	project.RepositoryURL = r.PostFormValue("repositoryUrl")
+	project.BranchURLTemplate = r.PostFormValue("branchUrlTemplate")
 	project.DefaultBranch = r.PostFormValue("defaultBranch")
 	project.OwnerID = r.PostFormValue("ownerId")
 	project.Enabled = r.PostFormValue("enabled") == "on"

@@ -1,11 +1,11 @@
 name: Publish Allure report to Allure Portal Hub
-description: Generate Allure 3 reports, publish to a project, and optionally update a Gitea PR summary
+description: Generate Allure 3 reports, publish to a project, and optionally update a Gitea or Forgejo PR summary
 inputs:
   token:
     description: Project publishing token
     required: true
-  gitea-token:
-    description: Gitea credential with permission to update PR comments
+  comment-token:
+    description: Gitea or Forgejo credential with permission to update PR comments
     required: false
   results:
     description: Allure result directory relative to the job workspace
@@ -29,7 +29,7 @@ runs:
       env:
         PUBLISHER_DIR: ${{ github.action_path }}
         ALLURE_TOKEN: ${{ inputs.token }}
-        GITEA_TOKEN: ${{ inputs.gitea-token }}
+        ALLURE_COMMENT_TOKEN: ${{ inputs.comment-token }}
         ALLURE_RESULTS_DIR: ${{ inputs.results }}
         ALLURE_CONFIG: ${{ inputs.config }}
       run: node "$PUBLISHER_DIR/ci/publish.mjs" "$ALLURE_RESULTS_DIR"

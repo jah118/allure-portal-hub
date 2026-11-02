@@ -60,14 +60,18 @@
     {{- range .Runs}}
     <tr>
       <td>
-        <strong>{{if .Name}}{{.Name}}{{else}}Run {{.Sequence}}{{end}}</strong>
+        <strong>{{if eq .State "ready"}}<a href="{{$.ReportOrigin}}/-/view/{{.ID}}">{{end}}{{if .Name}}{{.Name}}{{else}}Run {{.Sequence}}{{end}}{{if eq .State "ready"}}</a>{{end}}</strong>
         <div class="mono muted">{{short .ID}}{{if .Metadata.CommitSHA}} · {{short .Metadata.CommitSHA}}{{end}}</div>
         {{- if .Metadata.BuildURL}}
         <a href="{{.Metadata.BuildURL}}" rel="noreferrer">CI build ↗</a>
         {{- end}}
       </td>
       <td>
-        <a class="mono" href="/p/{{$.Project.Slug}}?branch={{.Branch}}">{{.Branch}}</a>
+        <span class="mono">{{.Branch}}</span>
+        <div>
+          {{- with $.Project.BranchURL .Branch}}<a href="{{.}}" rel="noreferrer">View branch ↗</a> · {{end}}
+          <a href="/p/{{$.Project.Slug}}?branch={{.Branch}}" aria-label="Filter reports for branch {{.Branch}}">Filter reports</a>
+        </div>
         {{- if .Metadata.PRNumber}}
         <div>
           {{- if .Metadata.PRURL}}<a href="{{.Metadata.PRURL}}" rel="noreferrer">PR #{{.Metadata.PRNumber}} ↗</a>

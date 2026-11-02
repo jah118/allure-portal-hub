@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { publish } from "../../ci/publish.mjs";
+import { createReportContext } from "@allurereport/ci/report-context";
+import { publish, updatePrSummary } from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
-import { ciEnvironment, metadata } from "../../ci/lib/metadata.mjs";
+import { allureMetadata, ciEnvironment, metadata, nativeCi } from "../../ci/lib/metadata.mjs";
 
 test("Woodpecker PR publishes source branch and compares with target", () => {
   const m = metadata({
@@ -25,6 +28,218 @@ test("Woodpecker PR publishes source branch and compares with target", () => {
   assert.equal(env.DRONE_BRANCH, "feature/a");
   assert.equal(env.DRONE_TARGET_BRANCH, "main");
 });
+test("GitHub Actions keeps Allure's native CI detector", () => {
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_REF: "refs/heads/feature/a",
+    GITHUB_REF_NAME: "feature/a",
+    GITHUB_RUN_ID: "42",
+    GITHUB_SHA: "head-sha",
+  };
+  const childEnv = ciEnvironment(env, metadata(env));
+  assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
+  const ci = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    import { detect } from "@allurereport/ci";
+    const ci = detect();
+    console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha }));
+  `,
+      ],
+      { env: { ...process.env, ...childEnv }, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(ci, { type: "github", branch: "feature/a", commit: "head-sha" });
+});
+test("GitLab CI keeps Allure's native detector, including subgroups", () => {
+  const env = {
+    GITLAB_CI: "true",
+    // GitLab also sets this name, which Woodpecker uses too.
+    CI_PIPELINE_URL: "https://gitlab.example/group/sub/app/-/pipelines/42",
+    CI_PIPELINE_ID: "42",
+    CI_PROJECT_PATH: "group/sub/app",
+    CI_PROJECT_URL: "https://gitlab.example/group/sub/app",
+    CI_COMMIT_REF_NAME: "feature/a",
+    CI_COMMIT_SHA: "head-sha",
+    CI_MERGE_REQUEST_IID: "12",
+    CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: "feature/a",
+    CI_MERGE_REQUEST_TARGET_BRANCH_NAME: "main",
+  };
+  assert.equal(nativeCi(env), true);
+  assert.equal(ciEnvironment(env, {}).DRONE_SYSTEM_HOST, undefined);
+  const ciModule = import.meta.resolve("@allurereport/ci");
+  const ci = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    import { detect } from ${JSON.stringify(ciModule)};
+    const ci = detect();
+    console.log(JSON.stringify({ type: ci.type, repository: ci.repository, sourceBranch: ci.sourceBranch,
+      targetBranch: ci.targetBranch, pullRequest: ci.pullRequest, commitSha: ci.commitSha,
+      pipelineRunUrl: ci.pipelineRunUrl, jobRunUid: ci.jobRunUid }));
+  `,
+      ],
+      { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(allureMetadata(ci), {
+    repo: "group/sub/app",
+    branch: "feature/a",
+    targetBranch: "main",
+    prNumber: "12",
+    commitSha: "head-sha",
+    buildUrl: env.CI_PIPELINE_URL,
+    repositoryUrl: env.CI_PROJECT_URL,
+    run: "42",
+    prUrl: "https://gitlab.example/group/sub/app/-/merge_requests/12",
+    forge: "gitlab",
+  });
+});
+test("Forgejo Actions uses the adapter instead of Allure's GitHub detector", () => {
+  const env = {
+    GITHUB_ACTIONS: "true",
+    FORGEJO_ACTIONS: "true",
+    GITHUB_SERVER_URL: "https://codeberg.org",
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_HEAD_REF: "feature/a",
+    GITHUB_BASE_REF: "main",
+    GITHUB_RUN_NUMBER: "7",
+  };
+  assert.equal(nativeCi(env), false);
+  const m = metadata(env, { number: 4 });
+  assert.equal(m.prUrl, "https://codeberg.org/team/app/pulls/4");
+  assert.equal(ciEnvironment(env, m).DRONE_PULL_REQUEST, "4");
+});
+test("native metadata keeps Allure's GitHub PR link", () => {
+  const m = allureMetadata({
+    type: "github",
+    jobRunUrl: "https://github.com/team/app/actions/runs/1",
+    pullRequest: { id: "4", url: "https://github.com/team/app/pull/4" },
+  });
+  assert.equal(m.prUrl, "https://github.com/team/app/pull/4");
+  assert.equal(m.prNumber, "4");
+  assert.equal(m.buildUrl, "https://github.com/team/app/actions/runs/1");
+});
+for (const [forge, repo, prUrl] of [
+  ["github", "team/app", "https://git.example/team/app/pull/12"],
+  ["gitlab", "group/sub/app", "https://git.example/group/sub/app/-/merge_requests/12"],
+  ["forgejo", "team/app", "https://git.example/team/app/pulls/12"],
+]) {
+  test(`Woodpecker on ${forge} builds that forge's PR link`, () => {
+    const m = metadata({
+      CI_FORGE_TYPE: forge,
+      CI_PIPELINE_NUMBER: "42",
+      CI_REPO: repo,
+      CI_REPO_URL: `https://git.example/${repo}`,
+      CI_COMMIT_SOURCE_BRANCH: "feature/a",
+      CI_COMMIT_TARGET_BRANCH: "main",
+      CI_COMMIT_PULL_REQUEST: "12",
+    });
+    assert.equal(m.prUrl, prUrl);
+    assert.equal(m.forge, forge);
+  });
+}
+test("PR summaries use the Gitea API only where it exists", async () => {
+  const fetcher = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    return { ok: true, json: async () => (String(url).endsWith("/user") ? { id: 7 } : []) };
+  };
+  const m = { repositoryUrl: "https://git.example/team/app", repo: "team/app", prNumber: "4" };
+  const env = { ALLURE_COMMENT_TOKEN: "secret" };
+  try {
+    for (const forge of ["github", "gitlab", "bitbucket"]) {
+      await updatePrSummary(env, { ...m, forge }, {}, {}, "Summary");
+    }
+    assert.deepEqual(requests, []);
+    for (const forge of ["", "gitea", "forgejo"]) {
+      requests.length = 0;
+      await updatePrSummary(env, { ...m, forge }, {}, {}, "Summary");
+      assert.equal(requests[0], "https://git.example/api/v1/user");
+    }
+  } finally {
+    globalThis.fetch = fetcher;
+  }
+});
+test("GitLab CI posts Allure's merge request note with the published report link", async () => {
+  const requests = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      requests.push({
+        method: req.method,
+        url: req.url,
+        token: req.headers["private-token"],
+        body,
+      });
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("x-next-page", "");
+      res.end(req.method === "GET" ? "[]" : "{}");
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const gitlabEnv = {
+    GITLAB_CI: "true",
+    CI_API_V4_URL: `http://127.0.0.1:${server.address().port}/api/v4`,
+    CI_PROJECT_ID: "123",
+    CI_PROJECT_PATH: "group/sub/app",
+    CI_PROJECT_DIR: "/builds/group/sub/app",
+    CI_PIPELINE_ID: "42",
+    CI_PIPELINE_SOURCE: "merge_request_event",
+    CI_JOB_NAME: "allure",
+    CI_JOB_ID: "9",
+    CI_COMMIT_REF_NAME: "feature/a",
+    CI_MERGE_REQUEST_IID: "12",
+  };
+  const saved = Object.fromEntries(Object.keys(gitlabEnv).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, gitlabEnv);
+  const href = "http://localhost:8081/report-id/awesome/index.html";
+  const output = await mkdtemp(join(tmpdir(), "allure-gitlab-note-"));
+  await writeFile(
+    join(output, "summary.json"),
+    JSON.stringify({
+      name: "Allure Report",
+      stats: { total: 1, passed: 1 },
+      published: true,
+      remoteHref: href,
+    }),
+  );
+  try {
+    await updatePrSummary(
+      { GITLAB_CI: "true", ALLURE_COMMENT_TOKEN: "secret" },
+      { forge: "gitlab" },
+      await createReportContext(output),
+      { href },
+      "unused",
+    );
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    server.close();
+    await rm(output, { recursive: true, force: true });
+  }
+  assert.deepEqual(
+    requests.map((r) => [r.method, r.url.split("?")[0], r.token]),
+    [
+      ["GET", "/api/v4/projects/123/merge_requests/12/notes", "secret"],
+      ["POST", "/api/v4/projects/123/merge_requests/12/notes", "secret"],
+    ],
+  );
+  assert.ok(JSON.parse(requests[1].body).body.includes(href));
+});
 test("Gitea aliases and event payload preserve the PR head commit", () => {
   const m = metadata(
     { GITHUB_REPOSITORY: "team/app", GITHUB_SERVER_URL: "https://git.example", GITHUB_RUN_ID: "7" },
@@ -37,6 +252,24 @@ test("Gitea aliases and event payload preserve the PR head commit", () => {
   assert.equal(m.commitSha, "head-sha");
   assert.equal(m.targetBranch, "release");
   assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/7");
+  const env = ciEnvironment({ GITHUB_ACTIONS: "true", GITEA_ACTIONS: "true" }, m);
+  assert.equal(env.DRONE_PULL_REQUEST, "4");
+  assert.equal(env.DRONE_SOURCE_BRANCH, "fix/slash");
+  assert.equal(env.DRONE_TARGET_BRANCH, "release");
+  assert.equal(env.DRONE_COMMIT_SHA, "head-sha");
+});
+test("local PR publication retains the adapter for target-branch history", () => {
+  const env = {
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_SERVER_URL: "https://git.example",
+    GITHUB_REF_NAME: "feature/local",
+    GITEA_PR_NUMBER: "4",
+    GITHUB_BASE_REF: "main",
+  };
+  const childEnv = ciEnvironment(env, metadata(env));
+  assert.equal(childEnv.DRONE_SOURCE_BRANCH, "feature/local");
+  assert.equal(childEnv.DRONE_TARGET_BRANCH, "main");
+  assert.equal(childEnv.DRONE_PULL_REQUEST, "4");
 });
 test("ordinary branches do not use a stale PR baseline", () => {
   const m = metadata({

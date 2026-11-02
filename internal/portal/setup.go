@@ -6,7 +6,7 @@ const giteaSetup = `- name: Publish Allure
   uses: https://YOUR_FORGE/infra/allure-portal-hub@PINNED_COMMIT
   with:
     token: ${{ secrets.ALLURE_TOKEN }}
-    gitea-token: ${{ secrets.ALLURE_GITEA_TOKEN }}
+    comment-token: ${{ secrets.ALLURE_COMMENT_TOKEN }}
     results: allure-results`
 
 const woodpeckerSetup = `- name: allure
@@ -14,8 +14,17 @@ const woodpeckerSetup = `- name: allure
   environment:
     ALLURE_TOKEN:
       from_secret: allure_token
-    GITEA_TOKEN:
-      from_secret: allure_gitea_token
+    ALLURE_COMMENT_TOKEN:
+      from_secret: allure_comment_token
   when:
     - status: [success, failure]
       event: [push, pull_request]`
+
+const gitlabSetup = `allure:
+  stage: .post
+  image:
+    name: YOUR_REGISTRY/allure-portal-hub-ci:PINNED_VERSION
+    entrypoint: [""]
+  when: always
+  script:
+    - node /opt/allure-portal-hub/ci/publish.mjs allure-results`

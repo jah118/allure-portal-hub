@@ -1,4 +1,4 @@
-# Consumer repository example. Replace the publisher repository and pin its commit.
+# Consumer repository example for Gitea and Forgejo. Replace the publisher repository and pin its commit.
 name: Tests and Allure
 on: [push, pull_request]
 jobs:
@@ -18,5 +18,5 @@ jobs:
         uses: https://git.example.com/infra/allure-portal-hub@PINNED_COMMIT
         with:
           token: ${{ secrets.ALLURE_TOKEN }}
-          gitea-token: ${{ secrets.ALLURE_GITEA_TOKEN }}
+          comment-token: ${{ secrets.ALLURE_COMMENT_TOKEN }}
           results: allure-results

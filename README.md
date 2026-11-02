@@ -7,7 +7,8 @@ Reports and project metadata are **public**. Publishing requires a project token
 
 ## Start locally
 
-You need Docker Compose with Linux containers, Git, and Node 22+ to generate secrets and publish reports.
+You need Docker Compose with Linux containers and Git. The portal runs in Go; Node runs inside containers.
+Install Node 22+ only if you want to publish directly from your computer.
 On ARM64, Storage needs amd64 emulation: Docker Desktop includes it; Linux hosts need QEMU/binfmt.
 
 1. Clone this repository and open its directory:
@@ -18,11 +19,10 @@ On ARM64, Storage needs amd64 emulation: Docker Desktop includes it; Linux hosts
    ```
 
 2. Copy `.env.example` to `.env`. Set `ADMIN_PASSWORD` to at least 15 characters.
-   Run these commands and paste both output lines into `.env`, replacing the empty entries:
+   Run this command and paste both output lines into `.env`, replacing the empty entries:
 
    ```sh
-   node -e "console.log('STORAGE_BOOTSTRAP_TOKEN='+require('crypto').randomBytes(32).toString('hex'))"
-   node -e "console.log('STORAGE_SIGNING_SECRET='+require('crypto').randomBytes(32).toString('hex'))"
+   docker run --rm node:24-bookworm-slim node -e "for (const name of ['STORAGE_BOOTSTRAP_TOKEN','STORAGE_SIGNING_SECRET']) console.log(name+'='+require('crypto').randomBytes(32).toString('hex'))"
    ```
 
    Keep these two secrets private and stable across restarts.
@@ -41,14 +41,15 @@ On ARM64, Storage needs amd64 emulation: Docker Desktop includes it; Linux hosts
 
 Configure your test framework's Allure reporter to produce `allure-results`, then follow one guide:
 
-| Where you run tests         | Instructions                                            |
-| --------------------------- | ------------------------------------------------------- |
-| Your computer               | [Local publishing](docs/publishing.md#publish-locally)  |
-| Gitea, Woodpecker or GitHub | [CI publishing](docs/publishing.md#publish-from-ci)     |
-| Share a single HTML file    | [Portable reports](docs/publishing.md#portable-reports) |
+| Where you run tests                          | Instructions                                            |
+| -------------------------------------------- | ------------------------------------------------------- |
+| Your computer                                | [Local publishing](docs/publishing.md#publish-locally)  |
+| Gitea, Forgejo, GitHub, GitLab or Woodpecker | [CI publishing](docs/publishing.md#publish-from-ci)     |
+| Share a single HTML file                     | [Portable reports](docs/publishing.md#portable-reports) |
 
 The portal lets you search projects, filter branches, open the latest report, and browse history.
 Reports opened through the portal include links back to their project and branch.
+See [branch links](docs/publishing.md#branch-links) and [monorepos](docs/publishing.md#monorepos) for project setup.
 
 ## More help
 

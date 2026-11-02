@@ -1,4 +1,38 @@
-// Reads repository, branch, PR and build facts from Woodpecker or Gitea/GitHub Actions variables.
+// Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
+// then treat them as GitHub and build GitHub links.
+export function nativeCi(env) {
+  if (env.GITEA_ACTIONS === "true" || env.FORGEJO_ACTIONS === "true") return false;
+  return env.GITHUB_ACTIONS === "true" || Boolean(env.GITLAB_CI);
+}
+
+// Maps the descriptor from Allure's detect() for CI systems it supports natively.
+export function allureMetadata(ci) {
+  return {
+    repo: ci.repository?.slug || "",
+    branch: ci.sourceBranch || "",
+    targetBranch: ci.targetBranch || "",
+    prNumber: ci.pullRequest?.id || "",
+    commitSha: ci.commitSha || "",
+    buildUrl: ci.pipelineRunUrl || ci.jobRunUrl || "",
+    repositoryUrl: ci.repository?.url || "",
+    run: ci.jobRunUid || "",
+    prUrl: ci.pullRequest?.url || "",
+    forge: ci.type,
+  };
+}
+
+// Woodpecker names its forge; otherwise only the well-known hostnames can be told apart.
+function forgeType(env, hostname) {
+  if (env.CI_FORGE_TYPE) return env.CI_FORGE_TYPE;
+  const host = hostname.toLowerCase();
+  if (host.startsWith("github.")) return "github";
+  return host.startsWith("gitlab.") ? "gitlab" : "";
+}
+
+const PR_PATHS = { github: "pull", gitlab: "-/merge_requests" };
+
+// Reads repository, branch, PR and build facts from Woodpecker or Gitea/Forgejo Actions variables,
+// which Allure cannot detect. Forgejo mirrors its variables under the GITHUB_ names.
 export function metadata(env, event = {}) {
   const woodpecker = Boolean(env.CI_PIPELINE_NUMBER || env.CI_PIPELINE_URL);
   const repo = woodpecker ? env.CI_REPO : env.GITEA_REPOSITORY || env.GITHUB_REPOSITORY;
@@ -45,11 +79,12 @@ export function metadata(env, event = {}) {
     !["https:", "http:"].includes(url.protocol) ||
     url.username ||
     url.password ||
-    !/^[^/]+\/[^/]+$/.test(repo)
+    !/^[^/]+(\/[^/]+)+$/.test(repo)
   ) {
     throw new Error("Invalid CI repository URL or owner/repository");
   }
   const repository = repositoryUrl.replace(/\/$/, "");
+  const forge = forgeType(env, url.hostname);
   return {
     repo,
     branch: source,
@@ -59,12 +94,18 @@ export function metadata(env, event = {}) {
     buildUrl: buildUrl || "",
     repositoryUrl: repository,
     run: run || "",
-    prUrl: isPR ? `${repository}/pulls/${pr}` : "",
+    prUrl: isPR ? `${repository}/${PR_PATHS[forge] || "pulls"}/${pr}` : "",
+    forge,
   };
 }
 
-// Allure has a Drone detector; both runners supply the same semantics through these variables.
+// Use native detection for local runs and CI systems Allure supports. Allure has no detector or
+// generic CI type for the others, so they supply publishing identity and PR history through its
+// Drone detector. Their reports show a Drone icon even though no Drone service is involved.
 export function ciEnvironment(env, m) {
+  const nativeLocal =
+    !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
+  if (nativeLocal || nativeCi(env)) return { ...env };
   return {
     ...env,
     DRONE_SYSTEM_HOST: new URL(m.repositoryUrl).host,

@@ -20,7 +20,8 @@ export function repository(remote) {
 
 export function localEnvironment(env = process.env, git = gitOutput) {
   const { server, repo } = repository(git("remote", "get-url", "origin"));
-  const branch = env.GITHUB_REF_NAME || git("rev-parse", "--abbrev-ref", "HEAD");
+  const checkedOutBranch = git("rev-parse", "--abbrev-ref", "HEAD");
+  const branch = env.GITHUB_REF_NAME || checkedOutBranch;
   if (branch === "HEAD") throw new Error("Detached HEAD: set GITHUB_REF_NAME to the branch name");
   // Explicit variables win, e.g. when the forge's web origin differs from its SSH remote.
   return {
@@ -29,6 +30,8 @@ export function localEnvironment(env = process.env, git = gitOutput) {
     GITHUB_REF_NAME: branch,
     GITHUB_SHA: git("rev-parse", "HEAD"),
     ...env,
+    // Native Allure reads the checked-out branch; retain the adapter for explicit overrides.
+    ALLURE_LOCAL_BRANCH_COMPAT: String(branch !== checkedOutBranch),
   };
 }
 

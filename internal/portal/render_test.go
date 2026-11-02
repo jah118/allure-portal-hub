@@ -16,13 +16,16 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 		t.Run(branch, func(t *testing.T) {
 			var rendered bytes.Buffer
 			data := page{
-				Project: model.Project{Slug: "sample"},
+				Project: model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
 				Branch:  branch,
 				Before:  21,
 				Runs:    []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
 			}
 			if err := renderView(&rendered, "project", data); err != nil {
 				t.Fatal(err)
+			}
+			if !strings.Contains(rendered.String(), ">View branch ↗</a>") || !strings.Contains(rendered.String(), ">Filter reports</a>") {
+				t.Fatal("branch navigation and report filtering must have separate labels")
 			}
 			seen := map[string]bool{}
 			for _, match := range regexp.MustCompile(`(?:href|data-latest)="([^"]+)"`).FindAllStringSubmatch(rendered.String(), -1) {
@@ -31,6 +34,12 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 					t.Fatal(err)
 				}
 				if !u.Query().Has("branch") {
+					if u.Host == "github.com" && strings.HasPrefix(u.Path, "/team/repo/tree/") {
+						if u.Path != "/team/repo/tree/"+branch {
+							t.Fatalf("forge link lost branch: %s", u)
+						}
+						seen["forge"] = true
+					}
 					continue
 				}
 				if got := u.Query().Get("branch"); got != branch {
@@ -47,7 +56,7 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 					seen["branch"] = true
 				}
 			}
-			for _, kind := range []string{"branch", "latest", "latest API", "pagination"} {
+			for _, kind := range []string{"branch", "forge", "latest", "latest API", "pagination"} {
 				if !seen[kind] {
 					t.Errorf("missing rendered %s link", kind)
 				}
@@ -84,5 +93,22 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 		if count != want {
 			t.Errorf("%s: got %d destructive forms, want %d", view, count, want)
 		}
+	}
+}
+
+func TestEditPageShowsSetupForEachCI(t *testing.T) {
+	var rendered bytes.Buffer
+	data := page{GiteaSetup: giteaSetup, WoodpeckerSetup: woodpeckerSetup, GitLabSetup: gitlabSetup}
+	if err := renderView(&rendered, "edit", data); err != nil {
+		t.Fatal(err)
+	}
+	got := html.UnescapeString(rendered.String())
+	for _, setup := range []string{giteaSetup, woodpeckerSetup, gitlabSetup} {
+		if !strings.Contains(got, setup) {
+			t.Errorf("edit page is missing setup snippet:\n%s", setup)
+		}
+	}
+	if strings.Contains(got, "GITEA_TOKEN") {
+		t.Error("edit page still names the old comment token")
 	}
 }

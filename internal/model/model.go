@@ -77,16 +77,17 @@ func (u User) CanManage(p Project) bool {
 }
 
 type Project struct {
-	Slug          string `json:"slug"`
-	Name          string `json:"name"`
-	RepositoryURL string `json:"repositoryUrl"`
-	DefaultBranch string `json:"defaultBranch"`
-	OwnerID       string `json:"ownerId"`
-	OwnerName     string `json:"ownerName"`
-	Enabled       bool   `json:"enabled"`
-	Deleting      bool   `json:"deleting"`
-	CreatedAt     int64  `json:"createdAt"`
-	RunCount      int    `json:"runCount"`
+	Slug              string `json:"slug"`
+	Name              string `json:"name"`
+	RepositoryURL     string `json:"repositoryUrl"`
+	BranchURLTemplate string `json:"branchUrlTemplate"`
+	DefaultBranch     string `json:"defaultBranch"`
+	OwnerID           string `json:"ownerId"`
+	OwnerName         string `json:"ownerName"`
+	Enabled           bool   `json:"enabled"`
+	Deleting          bool   `json:"deleting"`
+	CreatedAt         int64  `json:"createdAt"`
+	RunCount          int    `json:"runCount"`
 }
 
 func NewProject() Project { return Project{DefaultBranch: "main", Enabled: true} }
@@ -99,6 +100,9 @@ func (p Project) Validate() error {
 		return errors.New("name must contain 1–200 bytes")
 	}
 	if err := ValidateURL(p.RepositoryURL); err != nil {
+		return err
+	}
+	if err := validateBranchURLTemplate(p.BranchURLTemplate); err != nil {
 		return err
 	}
 	if !ValidBranch(p.DefaultBranch) {
