@@ -15,7 +15,7 @@ administration UI. See the [feature comparison and next steps](docs/feature-comp
 ```text
 Java / C# / Playwright / other Allure reporters
                  ↓ allure-results
-  Woodpecker / Gitea Actions / GitHub Actions
+  Gitea / Forgejo / GitHub / GitLab / Woodpecker
                  ↓ official Allure 3 publisher
        Go portal and project token gateway
                  ↓ private HTTP connection
@@ -122,15 +122,31 @@ The test framework only needs its normal Allure reporter: JUnit/TestNG/Cucumber,
 supported integrations produce the same result format. Java is not needed on this server. Tests run in their existing
 language toolchains; the publication step requires Node 22+ (examples use Node 24).
 
-### Gitea Actions
+| Platform        | CI detection | PR summary comment            | Example                                                  |
+|-----------------|--------------|-------------------------------|----------------------------------------------------------|
+| Gitea Actions   | Helper       | Helper, through the Gitea API | [gitea-actions.yaml](docs/examples/gitea-actions.yaml)   |
+| Forgejo Actions | Helper       | Helper, through the Gitea API | [gitea-actions.yaml](docs/examples/gitea-actions.yaml)   |
+| GitHub Actions  | Allure       | Official `allure-action`      | [github-actions.yaml](docs/examples/github-actions.yaml) |
+| GitLab CI       | Allure       | Allure's merge request note   | [gitlab-ci.yaml](docs/examples/gitlab-ci.yaml)           |
+| Woodpecker      | Helper       | Gitea and Forgejo forges only | [woodpecker.yaml](docs/examples/woodpecker.yaml)         |
+
+The container suite publishes real reports using each platform's documented variables except GitHub Actions, and posts
+real comments to Gitea. It does not run on actual Woodpecker, Forgejo or GitLab servers, and the GitLab merge request
+note is only tested against a fake API.
+
+Allure has no detector or generic CI type for Gitea, Forgejo or Woodpecker. For those, the helper passes branch and PR
+details through Allure's Drone detector, so their reports show a Drone icon even though no Drone service is involved.
+The icon is cosmetic: branch, PR history and links are unaffected.
+
+### Gitea and Forgejo Actions
 
 Use this repository's composite `action.yml`, pinned to a commit, after the test step with `if: always()`. It installs
 the exact CLI dependencies, generates/publishes the report, and updates one PR summary comment. Set `ALLURE_TOKEN`
-through the `token` input and a Gitea credential with PR comment permission through `comment-token`.
+through the `token` input and a Gitea or Forgejo credential with PR comment permission through `comment-token`.
 
 Copy and adapt [the complete workflow example](docs/examples/gitea-actions.yaml). Replace the publisher URL and commit.
 Keep the same-repository PR guard; publishing untrusted fork contributions is outside this version's scope. Prefer a
-dedicated Gitea bot credential with `read:user` and `write:issue` scopes for comments. Concurrent reruns of the same PR
+dedicated bot credential with `read:user` and `write:issue` scopes for comments. Concurrent reruns of the same PR
 should be serialized by the runner to avoid simultaneous first-comment creation.
 
 ### Woodpecker
@@ -149,15 +165,27 @@ Woodpecker resolves `from_secret` before launching the image. Missing or event-r
 that stage; the helper cannot skip them. The example runs after either test outcome, and a failed test step still fails
 the pipeline. All Playwright examples install browsers and their operating-system dependencies before running tests.
 
+Woodpecker's `CI_FORGE_TYPE` selects the right PR link for GitHub and GitLab forges. PR comments are only sent on Gitea
+and Forgejo forges; on others the step logs that it skipped them and still succeeds.
+
+### GitLab CI
+
+Use the released publisher image in a job after your tests. GitLab runs job scripts through a shell, so clear the image's
+entry point and call the publisher directly, as [the GitLab example](docs/examples/gitlab-ci.yaml) does. Allure detects
+GitLab natively, including subgroups, so no adapter is involved.
+
+Set `ALLURE_TOKEN` as a masked CI/CD variable. For merge request comments, also set `ALLURE_COMMENT_TOKEN` to a project
+access token with the `api` scope; the CI job token cannot be used for this.
+
 ### Run the helper directly
 
 Inside a checkout of this repository run `npm ci --ignore-scripts`, then
 `node /path/to/allure-portal-hub/ci/publish.mjs /path/to/allure-results`. Its current directory is the consumer
-workspace. It detects Woodpecker or Gitea/GitHub-compatible CI variables; missing repository, source branch, or PR
-target information is an error.
+workspace. Allure detects GitHub Actions and GitLab CI. The helper reads Woodpecker and Gitea/Forgejo variables itself,
+and for those missing repository, source branch, or PR target information is an error.
 
 The helper produces `allure-report/summary.md`, publishes unchanged Awesome report assets, and optionally updates a
-marked Gitea PR comment. Comment failure is reported as a failed publication step even if the report itself has already
+marked PR comment on Gitea, Forgejo or GitLab. Comment failure is reported as a failed publication step even if the report itself has already
 been published. Native generation/quality-gate exit status is preserved; an empty result set is allowed by Allure, so
 enforce required result artifacts in the test job when needed.
 
@@ -169,7 +197,7 @@ CI only.
 | Variable                    | Default / behavior                                                                                                               |
 |-----------------------------|----------------------------------------------------------------------------------------------------------------------------------|
 | `ALLURE_TOKEN`              | Required project publishing credential                                                                                           |
-| `ALLURE_COMMENT_TOKEN`               | Optional credential for PR comments                                                                                              |
+| `ALLURE_COMMENT_TOKEN`      | Optional credential for PR comments on Gitea, Forgejo and GitLab                                                                 |
 | `ALLURE_CONFIG`             | Optional custom Allure 3 configuration; default `ci/allurerc.mjs`                                                                |
 | `ALLURE_OUTPUT`             | `allure-report` in the consumer workspace; cleaned before generation                                                             |
 | `ALLURE_REPORT_NAME`        | `Allure Report`                                                                                                                  |
@@ -177,9 +205,8 @@ CI only.
 
 For a custom configuration, keep `allureService: { accessToken: process.env.ALLURE_TOKEN }` and
 `plugins: { awesome: { options: { publish: true } } }`. Add native Allure environments, grouping, categories, flaky
-detection, or quality gates there. Publication uses remote history; do not copy Allure 2 history directories. The helper
-maps runner metadata to Allure's Drone detector so PR reports are stored under the **source branch**, with comparisons
-against the **target branch**. Ordinary branches use upstream main-branch fallback. PR numbers and build links are also
+detection, or quality gates there. Publication uses remote history; do not copy Allure 2 history directories. PR reports
+are stored under the **source branch**, with comparisons against the **target branch**. Ordinary branches use upstream main-branch fallback. PR numbers and build links are also
 recorded in the portal.
 
 ### GitHub Actions
@@ -233,17 +260,15 @@ apply, and these optional overrides fill the values git cannot provide:
 | Variable                              | Use                                                                                  |
 |---------------------------------------|--------------------------------------------------------------------------------------|
 | `GITHUB_SERVER_URL`                   | Forge web origin; preserves HTTP(S) remote origins, defaults to HTTPS for SSH remotes |
-| `GITHUB_REPOSITORY`                   | `owner/repo` when the remote path has subgroups or differs from the forge repository |
+| `GITHUB_REPOSITORY`                   | `owner/repo` when the remote path differs from the forge repository                  |
 | `GITHUB_REF_NAME`                     | Branch name; required on a detached `HEAD`                                           |
-| `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `ALLURE_COMMENT_TOKEN` to comment       |
+| `GITEA_PR_NUMBER` + `GITHUB_BASE_REF` | Publish as a PR report against the target branch; add `ALLURE_COMMENT_TOKEN` to comment |
 
 [The shell example](docs/examples/local-publish.sh) wraps these steps for reuse in other repositories.
 
-Ordinary local publications use Allure's native local Git detection; GitHub Actions uses its native CI detection.
-Gitea, Woodpecker, and local publications with a branch override or PR metadata still use the Drone compatibility
-adapter to preserve branch identity and PR history in the pinned Allure version. Those reports can display a Drone
-icon even though no Drone service is involved. Previously generated reports keep their original CI metadata;
-generate and publish a new report to pick up detection changes.
+Ordinary local publications use Allure's native local Git detection. Local publications with a branch override or PR
+metadata use the same Drone detector mapping as Gitea, so they can also show a Drone icon. Previously generated reports
+keep their original CI metadata; generate and publish a new report to pick up detection changes.
 
 ### Portable CI artifacts
 
