@@ -129,6 +129,8 @@ Set a deployed `REPORT_BASE_URL` before creating tokens; changing it requires re
 PR comments are optional. Gitea/Forgejo and GitLab use an extra comment credential; GitHub uses `GITHUB_TOKEN`.
 Woodpecker comments work on Gitea/Forgejo forges. Expose secrets only to trusted pipelines and keep the example's PR guards.
 See [platform setup](docs/publishing.md#platform-setup) for credentials, GitHub configuration, and registry access.
+For your own runner, see [custom CI publishing](docs/publishing.md#other-ci-systems), including a complete
+container command and metadata variables. You can also [build the publisher image or run its Node helper](docs/publishing.md#use-the-publisher-image-or-node-helper).
 
 ## Branch links
 

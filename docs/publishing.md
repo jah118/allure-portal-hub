@@ -59,6 +59,11 @@ Local publishing does not discover PRs or push branches. For Gitea/Forgejo PR co
 
 ## Publish from CI
 
+The hub's publisher is [ci/publish.mjs](../ci/publish.mjs). It generates and uploads the report,
+records CI metadata in the portal, and optionally updates a PR comment. Run it through this repository's
+composite action, the `allure-portal-hub-ci` container image, or Node directly. The GitHub example uses
+the official Allure CLI and action instead.
+
 1. Copy an example below into your test repository's CI configuration.
 2. Replace the publisher URL and `PINNED_COMMIT`, or the image tag, with a version you can access.
    See [released images](deployment.md#use-released-images) for registry login.
@@ -74,6 +79,8 @@ Run publication after either test outcome, keeping test failures visible. Expose
 | GitHub Actions          | [Workflow](examples/github-actions.yaml) | `ALLURE_TOKEN` secret                    |
 | GitLab CI               | [Pipeline](examples/gitlab-ci.yaml)      | Masked `ALLURE_TOKEN` CI/CD variable     |
 | Woodpecker              | [Pipeline](examples/woodpecker.yaml)     | `allure_token` secret                    |
+
+For another CI system, use the [custom CI example](#other-ci-systems) below.
 
 ### Platform setup
 
@@ -94,18 +101,71 @@ Comments are optional. Omit `comment-token` or `ALLURE_COMMENT_TOKEN` if unused;
 Older setups should replace `GITEA_TOKEN` / `ALLURE_GITEA_TOKEN` with `ALLURE_COMMENT_TOKEN`,
 `gitea-token` with `comment-token`, and `allure_gitea_token` with `allure_comment_token`.
 
-To build a publisher image from this checkout instead of using a release:
+### Use the publisher image or Node helper
+
+To build your own publisher image, run these commands from the hub checkout:
 
 ```sh
 docker build -f Dockerfile.ci -t YOUR_REGISTRY/allure-portal-hub-ci:YOUR_TAG .
 docker push YOUR_REGISTRY/allure-portal-hub-ci:YOUR_TAG
 ```
 
-Use that image in GitLab or Woodpecker. To run the helper without an image, install its dependencies in the hub
-checkout, then run `node /path/to/allure-portal-hub/ci/publish.mjs /path/to/allure-results` from the test workspace.
+Replace the image reference in the GitLab or Woodpecker example with your image.
+The image starts `ci/publish.mjs` automatically, uses `/workspace` as its working directory, and accepts
+results directories as arguments. GitLab clears this entry point and invokes the helper explicitly.
+
+To run without Docker, check out a pinned hub version and install its dependencies there:
+
+```sh
+# In the hub checkout
+npm ci --ignore-scripts --omit=dev
+
+# In your test repository, after tests have written fresh results
+node /path/to/allure-portal-hub/ci/publish.mjs allure-results
+```
+
+Use Node 22+ and provide `ALLURE_TOKEN` through your CI secret store. The helper reads the current runner's
+environment for the supported platforms above. Use `ci/local.mjs` for a developer checkout; it fills in
+repository metadata from Git.
 
 Gitea, Forgejo, and Woodpecker use a compatibility adapter and show a cosmetic Drone icon in Allure.
 Local runs use Git detection unless branch overrides or PR metadata require the adapter.
+
+### Other CI systems
+
+For a runner without a platform example, map its metadata to the publisher's existing Woodpecker-compatible
+variables. These names are inputs to the helper; a Woodpecker server is not required.
+Run the following Bash example from your test repository after generating `allure-results`.
+Replace the example values with the current job's values and choose an available, pinned image tag.
+`ALLURE_TOKEN` must already be supplied as a CI secret.
+
+```sh
+export CI_FORGE_TYPE='gitea' # gitea, forgejo, github, or gitlab
+export CI_REPO='team/app'   # Include all subgroups on GitLab
+export CI_REPO_URL='https://git.example/team/app'
+export CI_COMMIT_BRANCH='main'
+export CI_COMMIT_SHA="$(git rev-parse HEAD)"
+export CI_PIPELINE_NUMBER='42'
+export CI_PIPELINE_URL='https://ci.example/team/app/builds/42'
+
+docker run --rm \
+  -v "$PWD:/workspace" \
+  -e ALLURE_TOKEN \
+  -e CI_FORGE_TYPE -e CI_REPO -e CI_REPO_URL \
+  -e CI_COMMIT_BRANCH -e CI_COMMIT_SHA \
+  -e CI_PIPELINE_NUMBER -e CI_PIPELINE_URL \
+  ghcr.io/jah118/allure-portal-hub-ci:YOUR_PINNED_TAG allure-results
+```
+
+For a pull request, also set and pass `CI_COMMIT_PULL_REQUEST` (the PR number),
+`CI_COMMIT_SOURCE_BRANCH` (the branch under test), and `CI_COMMIT_TARGET_BRANCH` (the comparison branch).
+On GitLab, use the merge request IID shown in its URL. Clear these variables for ordinary branch builds.
+Optional PR comments work for Gitea/Forgejo: supply `ALLURE_COMMENT_TOKEN` as a secret and pass
+`-e ALLURE_COMMENT_TOKEN`. GitHub/GitLab comments from a custom runner are not supported by this adapter.
+
+For Node instead of Docker, keep the same exported variables and run the helper command above.
+Schedule publishing after failed tests too, and preserve the test command's failure status.
+The adapter shows a cosmetic Drone icon in Allure; it does not require a Drone server.
 
 ## Branch links
 
