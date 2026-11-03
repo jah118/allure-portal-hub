@@ -76,6 +76,50 @@ test("HTTP remotes preserve the web scheme and port and normalize a trailing sla
   });
 });
 
+test("local repository overrides reach Allure's detector without a branch override", () => {
+  const git = (...args) =>
+    ({
+      "remote get-url origin": "https://github.com/team/app.git",
+      "rev-parse --abbrev-ref HEAD": "main",
+      "rev-parse HEAD": "abc123",
+    })[args.join(" ")];
+  for (const overrides of [
+    { GITHUB_SERVER_URL: "https://github.example:8443" },
+    { GITHUB_REPOSITORY: "other/repo" },
+    { GITHUB_SERVER_URL: "https://gitlab.example", GITHUB_REPOSITORY: "group/sub/app" },
+  ]) {
+    const env = localEnvironment(overrides, git);
+    const ci = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import { detect } from "@allurereport/ci";
+           const ci = detect();
+           console.log(JSON.stringify({ repository: ci.repository, branch: ci.sourceBranch, commit: ci.commitSha }));`,
+        ],
+        {
+          env: {
+            PATH: process.env.PATH,
+            SystemRoot: process.env.SystemRoot,
+            ...ciEnvironment(env, metadata(env)),
+          },
+          encoding: "utf8",
+        },
+      ),
+    );
+    assert.equal(ci.repository.url, `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`);
+    assert.equal(ci.branch, "main");
+    assert.equal(ci.commit, "abc123");
+  }
+  const unchanged = localEnvironment(
+    { GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "team/app" },
+    git,
+  );
+  assert.equal(ciEnvironment(unchanged, metadata(unchanged)).DRONE_SYSTEM_HOST, undefined);
+});
+
 test("local environment comes from git and explicit variables win", () => {
   const git = (...args) =>
     ({

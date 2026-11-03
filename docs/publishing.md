@@ -129,7 +129,7 @@ environment for the supported platforms above. Use `ci/local.mjs` for a develope
 repository metadata from Git.
 
 Gitea, Forgejo, and Woodpecker use a compatibility adapter and show a cosmetic Drone icon in Allure.
-Local runs use Git detection unless branch overrides or PR metadata require the adapter.
+Local runs use Git detection unless repository/branch overrides or PR metadata require the adapter.
 
 ### Other CI systems
 

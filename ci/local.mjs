@@ -30,8 +30,12 @@ export function localEnvironment(env = process.env, git = gitOutput) {
     GITHUB_REF_NAME: branch,
     GITHUB_SHA: git("rev-parse", "HEAD"),
     ...env,
-    // Native Allure reads the checked-out branch; retain the adapter for explicit overrides.
-    ALLURE_LOCAL_BRANCH_COMPAT: String(branch !== checkedOutBranch),
+    // Native Allure reads Git directly; retain the adapter when overrides change its metadata.
+    ALLURE_LOCAL_BRANCH_COMPAT: String(
+      branch !== checkedOutBranch ||
+        (env.GITHUB_SERVER_URL !== undefined && env.GITHUB_SERVER_URL !== server) ||
+        (env.GITHUB_REPOSITORY !== undefined && env.GITHUB_REPOSITORY !== repo),
+    ),
   };
 }
 
