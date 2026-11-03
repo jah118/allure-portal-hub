@@ -1,12 +1,12 @@
 # Deployment and maintenance
 
-For local setup, start with the [README](../README.md#start-locally).
-Run one portal replica on one host, with fresh portal and Storage volumes. Importing existing Storage is unsupported.
-Reports and metadata are public; publish only trusted test content.
+Start with the [local setup](../README.md#start-locally).
+Use **one portal replica** with fresh portal and Storage volumes; importing existing Storage is unsupported.
+Reports and metadata are public. Publish only trusted test content.
 
 ## Deploy with HTTPS
 
-1. Set separate hostnames in `.env`, before creating project tokens:
+1. Set separate hostnames in `.env` **before creating project tokens**:
 
    ```dotenv
    BASE_URL=https://hub.example.com
@@ -20,19 +20,20 @@ Reports and metadata are public; publish only trusted test content.
    | `hub.example.com`     | `127.0.0.1:8080` |
    | `reports.example.com` | `127.0.0.1:8081` |
 
-   A containerized proxy should join the Compose network and use `portal:8080` and `portal:8081`.
-   Keep Storage private. Production requires different portal and report hostnames, without URL path prefixes.
+   A containerized proxy should join the Compose network and use `portal:8080` / `portal:8081`.
+   Keep Storage private. Use different hostnames without URL path prefixes.
 
-3. Run `docker compose up --build -d`. Check `docker compose ps`, `docker compose logs portal storage`, and `/healthz` on the portal.
+3. Run `docker compose up --build -d`. Check `docker compose ps` and `/healthz` on the portal.
+   Read startup errors with `docker compose logs portal storage`.
 
-On Linux ARM64, enable amd64 emulation for Storage if it is not already installed:
+The portal and publisher support amd64 and arm64. Storage needs amd64 emulation on ARM64.
+Docker Desktop includes it; on Linux, install it if needed with
 `docker run --privileged --rm tonistiigi/binfmt --install amd64`.
-The portal and publisher support amd64 and arm64 natively.
 
 ## Use released images
 
-Choose an existing version from the repository's Releases page. The GHCR packages are private; sign in with a GitHub
-personal access token (classic) that has `read:packages` and access to the packages:
+Choose an existing tag from [Releases](https://github.com/jah118/allure-portal-hub/releases).
+For private GHCR packages, use a GitHub personal access token (classic) with `read:packages` and package access:
 
 ```sh
 # Bash / Git Bash; set GHCR_TOKEN first.
@@ -40,75 +41,79 @@ echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
 ```
 
 Set `PORTAL_IMAGE=ghcr.io/jah118/allure-portal-hub:VERSION` in `.env`, replacing `VERSION` with your chosen tag.
-Run `docker compose pull` followed by `docker compose up -d --no-build`.
-The publisher image is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`; CI runners also need registry credentials.
+Run `docker compose pull`, then `docker compose up -d --no-build`.
+The publisher image is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`; CI runners need registry access too.
 Pin versions and back up both volumes before upgrading.
 
 ## Settings
 
-Edit [`.env.example`](../.env.example) values in your own `.env`. Apply changes with `docker compose up -d`;
-`docker compose restart` does not reload environment variables. Keep `.env` out of Git.
+Use [`.env.example`](../.env.example) as the starting point. Keep `.env` out of Git.
+Apply changes with `docker compose up -d`; `docker compose restart` does not reload the environment.
 
-| Setting                                       | Default / purpose                                                                         |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `ADMIN_USER`, `ADMIN_PASSWORD`                | `admin`; password of at least 15 characters for the first administrator                   |
-| `STORAGE_BOOTSTRAP_TOKEN`                     | Required secret of at least 32 bytes; shared with Storage as `ACCESS_TOKEN`               |
-| `STORAGE_SIGNING_SECRET`                      | Separate required random secret of at least 32 characters; Storage uses it to sign tokens |
-| `BASE_URL`, `REPORT_BASE_URL`                 | `http://localhost:8080`, `http://localhost:8081`                                          |
-| `MAX_UPLOAD_BYTES`                            | `262144000` (250 MiB per file)                                                            |
-| `LOG_LEVEL`, `LOG_FORMAT`                     | `info`, `json`; levels: `debug`, `info`, `warn`, `error`; formats: `json`, `text`         |
-| `RECONCILE_INTERVAL`                          | `1m` between background repair passes                                                     |
-| `RECONCILE_TIMEOUT`, `RECONCILE_ITEM_TIMEOUT` | `50s` per pass, `5s` per item                                                             |
-| `DRAFT_TTL`                                   | `24h` before an inactive unfinished report is cleaned up                                  |
-| `SHUTDOWN_TIMEOUT`                            | `20s` for HTTP shutdown                                                                   |
-| `SESSION_TTL`                                 | `12h`; applies to new sign-ins                                                            |
-| `REPORT_RETENTION_MAX_REPORTS_PER_BRANCH`     | `100` completed reports per branch; independent of the 10-point history default           |
+| Setting                                       | Default / purpose                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ADMIN_USER`, `ADMIN_PASSWORD`                | `admin`; at least 15 password characters for the first administrator              |
+| `STORAGE_BOOTSTRAP_TOKEN`                     | Required, at least 32 bytes; shared with Storage as `ACCESS_TOKEN`                |
+| `STORAGE_SIGNING_SECRET`                      | Separate random secret, at least 32 characters; signs Storage tokens              |
+| `BASE_URL`, `REPORT_BASE_URL`                 | `http://localhost:8080`, `http://localhost:8081`                                  |
+| `MAX_UPLOAD_BYTES`                            | `262144000` (250 MiB per file)                                                    |
+| `LOG_LEVEL`, `LOG_FORMAT`                     | `info`, `json`; levels: `debug`, `info`, `warn`, `error`; formats: `json`, `text` |
+| `RECONCILE_INTERVAL`                          | `1m` between background repair passes                                             |
+| `RECONCILE_TIMEOUT`, `RECONCILE_ITEM_TIMEOUT` | `50s` per pass, `5s` per item                                                     |
+| `DRAFT_TTL`                                   | `24h` before cleaning up inactive unfinished reports                              |
+| `SHUTDOWN_TIMEOUT`                            | `20s` for HTTP shutdown                                                           |
+| `SESSION_TTL`                                 | `12h`; applies to new sign-ins                                                    |
+| `REPORT_RETENTION_MAX_REPORTS_PER_BRANCH`     | `100` completed reports per branch; separate from the 10-point history default    |
 
-Durations must be positive, with `RECONCILE_ITEM_TIMEOUT <= RECONCILE_TIMEOUT < RECONCILE_INTERVAL`.
-`SESSION_TTL` must use whole seconds. Blank optional portal values use application defaults.
+Durations must be positive; `SESSION_TTL` needs whole seconds.
+Require `RECONCILE_ITEM_TIMEOUT <= RECONCILE_TIMEOUT < RECONCILE_INTERVAL`.
+Blank optional portal values use application defaults.
 
-When running the binary directly, `DATA_DIR` defaults to `data`, `STORAGE_URL` to `http://localhost:3000`,
+For the binary, `DATA_DIR` defaults to `data`, `STORAGE_URL` to `http://localhost:3000`,
 and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its volume and service mappings.
 
 ## Accounts and tokens
 
-The bootstrap password only creates the first administrator. Change existing users through the People page.
-Password, role or enabled-status changes end that user's sessions. The last enabled administrator must remain enabled.
+The bootstrap password creates only the first administrator. Edit existing accounts on the People page.
+Password, role, or enabled-status changes end that user's sessions. Keep at least one administrator enabled.
 Project tokens remain valid until separately revoked; administrators can transfer project ownership.
 
-Keep both Storage secrets stable. Changing `STORAGE_SIGNING_SECRET` invalidates Storage access tokens:
+Keep both Storage secrets stable. Changing `STORAGE_SIGNING_SECRET` invalidates Storage tokens;
 replace affected project tokens and CI secrets. Changing `REPORT_BASE_URL` also requires new project tokens.
-The hub renews its internal management token automatically after Storage rejects it.
+The hub automatically renews its internal management token when Storage rejects it.
 
 ## Backup and restore
 
 1. Stop writes: `docker compose stop portal storage`.
-2. Snapshot or copy **both** named volumes, `portal-data` and `report-data` (Compose prefixes their names).
-   Include all SQLite/WAL files, reports and assets. Back up `.env` and secrets securely too.
+2. Copy or snapshot **both** volumes, `portal-data` and `report-data` (Compose prefixes their names).
+   Include SQLite/WAL files, reports, and assets. Back up `.env` and secrets securely.
 3. Restart: `docker compose start storage portal`.
 
-To restore, stop both services and restore the matching volume pair and secrets, then start Storage and the portal.
-Keep the original public origins so existing links and tokens work.
+To restore, stop both services, restore the matching volume pair and secrets, then start Storage and the portal.
+Keep the original public origins to preserve links and tokens.
 
-## Troubleshooting and limits
+## Troubleshooting
 
-| Problem                                                 | What to check                                                                                                                                                                              |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Bootstrap token too short                               | Generate it using the README command, replace `.env`, then run `docker compose up -d`. Shell variables override `.env`.                                                                    |
-| Changed bootstrap password has no effect                | Edit the existing account on the People page.                                                                                                                                              |
-| CI cannot reach reports                                 | `REPORT_BASE_URL` must be reachable from the runner; replace tokens after changing it.                                                                                                     |
-| Failed publication                                      | Check CI logs and the portal's publication message. Accepted drafts can recover automatically; failures before draft creation appear only in CI.                                           |
-| Reports expired after mounting the wrong Storage volume | Restore the correct volume, stop the portal, and run `UPDATE reports SET state='ready' WHERE state='expired'` on `portal.sqlite` with a SQLite client. Truly missing reports expire again. |
+- **Bootstrap token too short:** replace it using the [setup command](../README.md#start-locally), then run
+  `docker compose up -d`. Shell variables override `.env`.
+- **Password change has no effect:** edit the account on the People page; `.env` does not reset existing accounts.
+- **CI cannot reach reports:** use a `REPORT_BASE_URL` reachable from the runner, then replace project tokens.
+- **Publication failed:** check CI logs and the portal's publication message. Interrupted drafts can recover;
+  failures before draft creation appear only in CI.
+- **Reports expired after using the wrong Storage volume:** restore the correct volume and back up the portal database.
+  Stop the portal, then run `UPDATE reports SET state='ready' WHERE state='expired'` on `portal.sqlite` with a SQLite client.
+  Start the portal again. Truly missing reports expire on the next repair pass.
 
-Completed content is immutable; expired/deleted report IDs cannot be reused. Project deletion revokes tokens immediately
-and removes reports in the background. Retention keeps the newest completed reports per branch.
+## Limits
 
-Monitor both volumes: shared assets, token rows, inert project settings and failed file deletions can leave data behind.
-Retention is not a total disk quota or secure erasure. Concurrent uploads also need temporary disk space.
+Completed content cannot be changed, and deleted/expired IDs cannot be reused.
+Project deletion revokes tokens immediately and removes reports in the background.
+Monitor both volumes and temporary upload space: retention is not a total disk quota or secure erasure.
+Shared assets, token rows, project settings, and failed file deletions can leave data behind.
 Report requests have a three-minute limit, including time waiting for publishing operations.
 
-Login allows 60 attempts per minute globally, five per username, and four simultaneous password checks.
-For busy public deployments, add per-client limits at a trusted reverse proxy.
+Login permits 60 attempts per minute globally, five per username, and four simultaneous password checks.
+Busy public deployments need per-client limits at a trusted reverse proxy.
 
-The pinned Allure browser bundle embeds DOMPurify 3.4.16 even though npm overrides use 3.4.17.
-Keep test content trusted and report origins separate; npm audit does not inspect embedded browser bundles.
+The pinned Allure browser bundle embeds DOMPurify 3.4.16; the npm override to 3.4.17 does not rebuild it.
+Keep report content trusted and the report origin separate. `npm audit` does not inspect embedded browser bundles.
