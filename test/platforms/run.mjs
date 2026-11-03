@@ -129,8 +129,18 @@ function check(platform, name, passed, detail = "") {
   results.push({ platform, name, passed, detail });
   console.log(`  ${passed ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 }
-const status = async (url) =>
-  (await fetch(toLocal(url), { signal: AbortSignal.timeout(30_000) })).status;
+// Follows redirects by hand: forges redirect to their internal hostname, which the host can't resolve.
+async function status(url) {
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await fetch(toLocal(url), {
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status < 300 || res.status >= 400) return res.status;
+    url = new URL(res.headers.get("location"), url).href;
+  }
+  throw new Error(`Too many redirects from ${url}`);
+}
 
 // ---- Portal -------------------------------------------------------------------------------------
 
@@ -357,17 +367,19 @@ async function actionsPlatform({
     buildStatus === 200,
     `${report.metadata.buildUrl} HTTP ${buildStatus}`,
   );
-  // Run pages render client-side, so ask the API which run the link names.
+  // Run pages render client-side, so ask the API which run the link's number names. Gitea's API
+  // reports ID-based page URLs, so match the number rather than html_url.
+  const number = Number(report.metadata.buildUrl.split("/").pop());
   const { workflow_runs: runs = [] } = await request(`${repo.api}/actions/runs?limit=50`, {
     token: adminToken,
   });
-  const linked = runs.find((r) => r.html_url === report.metadata.buildUrl);
+  const linked = runs.find((r) => (r.run_number ?? r.index_in_repo) === number);
   const linkedSha = linked?.head_sha || linked?.commit_sha;
   check(
     name,
     "build link shows this commit's run",
     linkedSha === report.metadata.commitSha,
-    linked ? `run commit ${linkedSha}` : "no run has this link",
+    linked ? `run commit ${linkedSha}` : `no run number ${number}`,
   );
 
   const first = await waitFor(`${name} PR comment`, async () => {
