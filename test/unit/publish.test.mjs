@@ -122,11 +122,14 @@ test("Forgejo Actions uses the adapter instead of Allure's GitHub detector", () 
     GITHUB_REPOSITORY: "team/app",
     GITHUB_HEAD_REF: "feature/a",
     GITHUB_BASE_REF: "main",
+    GITHUB_RUN_ID: "42",
     GITHUB_RUN_NUMBER: "7",
   };
   assert.equal(nativeCi(env), false);
   const m = metadata(env, { number: 4 });
   assert.equal(m.prUrl, "https://codeberg.org/team/app/pulls/4");
+  // Forgejo run pages use the per-repository run number.
+  assert.equal(m.buildUrl, "https://codeberg.org/team/app/actions/runs/7");
   assert.equal(ciEnvironment(env, m).DRONE_PULL_REQUEST, "4");
 });
 test("native metadata keeps Allure's GitHub PR link", () => {
@@ -266,7 +269,8 @@ test("Gitea aliases and event payload preserve the PR head commit", () => {
   assert.equal(m.branch, "fix/slash");
   assert.equal(m.commitSha, "head-sha");
   assert.equal(m.targetBranch, "release");
-  assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/2");
+  // Gitea run pages look up the run ID first, so a run number can open another run.
+  assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/7");
   const env = ciEnvironment({ GITHUB_ACTIONS: "true", GITEA_ACTIONS: "true" }, m);
   assert.equal(env.DRONE_PULL_REQUEST, "4");
   assert.equal(env.DRONE_SOURCE_BRANCH, "fix/slash");

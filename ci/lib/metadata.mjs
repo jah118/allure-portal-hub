@@ -59,11 +59,12 @@ export function metadata(env, event = {}) {
   const run = woodpecker
     ? env.CI_PIPELINE_NUMBER
     : env.GITEA_RUN_NUMBER || env.GITHUB_RUN_NUMBER || env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
-  // Gitea and Forgejo run pages use the per-repository run number, not the instance-wide run ID.
+  // Forgejo run pages use the per-repository run number; Gitea's look up the run ID first.
+  const page = env.FORGEJO_ACTIONS === "true" ? run : env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
   const buildUrl = woodpecker
     ? env.CI_PIPELINE_URL
-    : repositoryUrl && run
-      ? `${repositoryUrl}/actions/runs/${run}`
+    : repositoryUrl && page
+      ? `${repositoryUrl}/actions/runs/${page}`
       : "";
   const commit = woodpecker
     ? env.CI_COMMIT_SHA
