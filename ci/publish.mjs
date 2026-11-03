@@ -3,6 +3,7 @@
 //
 //   node ci/publish.mjs [allure-results...]
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -122,7 +123,7 @@ function publishedReport(context, token, previous) {
   return { href: remote.href, origin: origin.origin, id };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     process.exitCode = await publish();
   } catch (error) {

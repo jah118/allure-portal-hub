@@ -23,7 +23,9 @@ runs:
       shell: bash
       env:
         PUBLISHER_DIR: ${{ github.action_path }}
-      run: npm ci --prefix "$PUBLISHER_DIR" --ignore-scripts --omit=dev
+      # Not --prefix: on Gitea and Forgejo runners this path crosses the /var/run symlink, and npm
+      # then reports the lockfile as out of sync.
+      run: cd "$PUBLISHER_DIR" && npm ci --ignore-scripts --omit=dev
     - name: Generate and publish
       shell: bash
       env:
