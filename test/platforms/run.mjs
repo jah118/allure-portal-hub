@@ -367,19 +367,19 @@ async function actionsPlatform({
     buildStatus === 200,
     `${report.metadata.buildUrl} HTTP ${buildStatus}`,
   );
-  // Run pages render client-side, so ask the API which run the link's number names. Gitea's API
-  // reports ID-based page URLs, so match the number rather than html_url.
-  const number = Number(report.metadata.buildUrl.split("/").pop());
+  // Run pages render client-side, so ask the API which run the link names: Gitea resolves the run
+  // ID first, Forgejo only the per-repository number.
+  const linkedKey = Number(report.metadata.buildUrl.split("/").pop());
   const { workflow_runs: runs = [] } = await request(`${repo.api}/actions/runs?limit=50`, {
     token: adminToken,
   });
-  const linked = runs.find((r) => (r.run_number ?? r.index_in_repo) === number);
+  const linked = runs.find((r) => (name === "gitea" ? r.id : r.index_in_repo) === linkedKey);
   const linkedSha = linked?.head_sha || linked?.commit_sha;
   check(
     name,
     "build link shows this commit's run",
     linkedSha === report.metadata.commitSha,
-    linked ? `run commit ${linkedSha}` : `no run number ${number}`,
+    linked ? `run commit ${linkedSha}` : `no run ${linkedKey}`,
   );
 
   const first = await waitFor(`${name} PR comment`, async () => {
