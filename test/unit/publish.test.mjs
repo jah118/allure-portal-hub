@@ -53,7 +53,16 @@ test("GitHub Actions keeps Allure's native CI detector", () => {
     console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha }));
   `,
       ],
-      { env: { ...process.env, ...childEnv }, encoding: "utf8" },
+      {
+        // A PR run's own GITHUB_HEAD_REF and event payload would outrank this simulated push.
+        env: {
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_")),
+          ),
+          ...childEnv,
+        },
+        encoding: "utf8",
+      },
     ),
   );
   assert.deepEqual(ci, { type: "github", branch: "feature/a", commit: "head-sha" });
