@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { localEnvironment, repository } from "../../ci/local.mjs";
-import { metadata } from "../../ci/lib/metadata.mjs";
+import { ciEnvironment, metadata } from "../../ci/lib/metadata.mjs";
 
 test("git remotes map to the forge web URL and owner/repository", () => {
   const want = { server: "https://git.example", repo: "team/app" };
@@ -9,6 +13,56 @@ test("git remotes map to the forge web URL and owner/repository", () => {
   assert.deepEqual(repository("https://user:secret@git.example/team/app"), want);
   assert.deepEqual(repository("git@git.example:team/app.git"), want);
   assert.deepEqual(repository("ssh://git@git.example:2222/team/app.git"), want);
+});
+
+test("local publishing uses Allure's local detector and preserves Git metadata", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "allure-local-ci-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  try {
+    git("init", "--initial-branch=feature/local");
+    git("remote", "add", "origin", "https://github.com/team/app.git");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "fixture",
+    );
+    const env = localEnvironment({}, git);
+    const childEnv = ciEnvironment(env, metadata(env));
+    assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
+    const ciModule = import.meta.resolve("@allurereport/ci");
+    const ci = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `
+      import { detect } from ${JSON.stringify(ciModule)};
+      const ci = detect();
+      console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha, repository: ci.repository }));
+    `,
+        ],
+        {
+          cwd: dir,
+          env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...childEnv },
+          encoding: "utf8",
+        },
+      ),
+    );
+    assert.equal(ci.type, "local");
+    assert.equal(ci.branch, "feature/local");
+    assert.equal(ci.commit, git("rev-parse", "HEAD"));
+    assert.equal(ci.repository.url, "https://github.com/team/app");
+    const overridden = localEnvironment({ GITHUB_REF_NAME: "feature/override" }, git);
+    assert.equal(ciEnvironment(overridden, metadata(overridden)).DRONE_BRANCH, "feature/override");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("HTTP remotes preserve the web scheme and port and normalize a trailing slash", () => {

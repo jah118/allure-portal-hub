@@ -13,6 +13,8 @@ endif
 BINARY      := .local/allure-portal-hub$(EXE)
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 PRETTIER    := npx prettier "**/*.{js,mjs,css}"
+# Skip ignored folders such as .local, and preserve spaces in source paths.
+GOFMT       = git ls-files -zco --exclude-standard "*.go" | xargs -0 gofmt
 
 # The app keeps its SQLite registry here when run locally.
 export DATA_DIR ?= .local/data
@@ -64,12 +66,13 @@ openapi-check: openapi ## Fail if internal/api/api.gen.go is out of date
 
 .PHONY: fmt
 fmt: ## Format Go and JS/CSS
-	gofmt -w .
+	$(GOFMT) -w
 	$(PRETTIER) --write
 
 .PHONY: fmt-check
 fmt-check: ## Fail if any file needs formatting
-	@test -z "$$(gofmt -l .)" || { echo "gofmt needed:"; gofmt -l .; exit 1; }
+	@files="$$($(GOFMT) -l)" || exit $$?; \
+		test -z "$$files" || { echo "gofmt needed:"; printf '%s\n' "$$files"; exit 1; }
 	$(PRETTIER) --check
 
 .PHONY: vet

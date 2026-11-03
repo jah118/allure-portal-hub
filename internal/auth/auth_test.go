@@ -57,23 +57,23 @@ func TestPasswordSaltAndVerification(t *testing.T) {
 	}
 }
 
-func TestLegacyPasswordAndMalformedEncodings(t *testing.T) {
+func TestPasswordAndMalformedEncodings(t *testing.T) {
 	// Independently generated with Python hashlib.pbkdf2_hmac; the old policy allowed 12 bytes.
 	const salt = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	const digest = "78e0454d296908a98a487a92cd1b7f6bb01bac7003d875df30307ff0ce51fe26"
-	const legacy = "pbkdf2-sha256$" + salt + "$" + digest
 	const current = "pbkdf2-sha256$600000$" + salt + "$" + digest
-	if !CheckPassword(legacy, "legacy-pass!") || !CheckPassword(current, "legacy-pass!") {
-		t.Fatal("legacy password compatibility was lost")
+	if !CheckPassword(current, "legacy-pass!") {
+		t.Fatal("stored password no longer verifies")
 	}
 	for name, encoded := range map[string]string{
 		"empty":            "",
-		"unknown scheme":   strings.Replace(legacy, "pbkdf2-sha256", "sha256", 1),
-		"missing salt":     "pbkdf2-sha256$$" + digest,
-		"short salt":       "pbkdf2-sha256$abcd$" + digest,
-		"invalid salt":     strings.Replace(legacy, salt, strings.Repeat("z", 64), 1),
-		"short key":        legacy[:len(legacy)-2],
-		"invalid key":      legacy[:len(legacy)-1] + "z",
+		"no work factor":   "pbkdf2-sha256$" + salt + "$" + digest,
+		"unknown scheme":   strings.Replace(current, "pbkdf2-sha256", "sha256", 1),
+		"missing salt":     "pbkdf2-sha256$600000$$" + digest,
+		"short salt":       "pbkdf2-sha256$600000$abcd$" + digest,
+		"invalid salt":     strings.Replace(current, salt, strings.Repeat("z", 64), 1),
+		"short key":        current[:len(current)-2],
+		"invalid key":      current[:len(current)-1] + "z",
 		"extra field":      current + "$extra",
 		"missing work":     "pbkdf2-sha256$$" + salt + "$" + digest,
 		"noninteger work":  strings.Replace(current, "600000", "bad", 1),
@@ -88,7 +88,7 @@ func TestLegacyPasswordAndMalformedEncodings(t *testing.T) {
 			}
 		})
 	}
-	if CheckPassword(legacy, strings.Repeat("a", maxPasswordBytes+1)) {
+	if CheckPassword(current, strings.Repeat("a", maxPasswordBytes+1)) {
 		t.Fatal("overlong password accepted")
 	}
 }

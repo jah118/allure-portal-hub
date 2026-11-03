@@ -111,19 +111,19 @@ func (c *Client) MainBranch(ctx context.Context, slug, branch string) error {
 }
 
 // Probe reports whether a report's entrypoint exists in Storage.
-func (c *Client) Probe(ctx context.Context, id string) (bool, int, error) {
+func (c *Client) Probe(ctx context.Context, id string) (bool, error) {
 	res, err := c.Request(ctx, http.MethodGet, "/"+url.PathEscape(id), "", nil, 0)
 	if err != nil {
-		return false, 0, err
+		return false, err
 	}
 	defer res.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		return false, res.StatusCode, nil
+		return false, nil
 	case http.StatusOK, http.StatusFound:
-		return true, res.StatusCode, nil
+		return true, nil
 	default:
-		return false, res.StatusCode, fmt.Errorf("storage probe returned HTTP %d", res.StatusCode)
+		return false, fmt.Errorf("storage probe returned HTTP %d", res.StatusCode)
 	}
 }

@@ -212,7 +212,9 @@ try {
         await (
           await request(
             paths[i % paths.length],
-            i % 2 ? { headers: { Cookie: cookies[i % cookies.length] } } : {},
+            i % 2 || paths[i % paths.length] === `${portal}/admin`
+              ? { headers: { Cookie: cookies[i % cookies.length] } }
+              : {},
           )
         ).arrayBuffer();
       } catch (e) {
@@ -255,7 +257,7 @@ try {
         ALLURE_TOKEN: tokens[i % 3],
         ALLURE_OUTPUT: output,
         ALLURE_CONFIG: join(root, "ci/allurerc.mjs"),
-        GITEA_TOKEN: "",
+        ALLURE_COMMENT_TOKEN: "",
         GITEA_EVENT_PATH: "",
         GITHUB_EVENT_PATH: "",
         CI_REPO: `team/load-${i % 3}`,
@@ -303,10 +305,13 @@ try {
         `${portal}/p/load-${i}/latest?branch=${encodeURIComponent(branch)}`,
         { redirect: "manual" },
       );
-      assert.equal(latest.headers.get("location"), `${reports}/${filtered[0].id}`);
+      assert.equal(latest.headers.get("location"), `${reports}/-/view/${filtered[0].id}`);
     }
   }
   const first = ids[0];
+  const viewer = await (await request(`${reports}/-/view/${first}`)).text();
+  assert.ok(viewer.includes(`src="/${first}"`));
+  assert.ok(viewer.includes("Back to project"));
   assert.equal(
     (
       await fetch(`${reports}/api/reports/${first}/files?path=intrusion.txt`, {
@@ -326,6 +331,7 @@ try {
     `${portal}/p/load-1?branch=feature%2Fload`,
     `${portal}/admin`,
     `${reports}/${first}/awesome/index.html`,
+    `${reports}/-/view/${first}`,
     `${portal}/api/v1/projects/load-2/reports`,
   ];
   // /admin requires a session; other endpoints also exercise anonymous readers.
@@ -385,18 +391,6 @@ try {
   assert.equal(new Set([...page1, ...page2].map((r) => r.id)).size, 124);
   const historyPage = await (await request(`${portal}/p/load-0`)).text();
   assert.match(historyPage, /Older reports/);
-  results.checks = [
-    "25 distinct signed-in users mixed with anonymous readers",
-    "pagination across 124 reports without gaps or duplicates",
-    "3 projects, 2 branches, 12 real CLI reports, 100 tests each",
-    "120 native publications, 12 publishers",
-    "project isolation",
-    "latest redirect and branch filtering",
-    "project search",
-    "all reports ready",
-  ];
-  results.portal = portal;
-  results.reports = reports;
   await writeFile(join(dir, "results.json"), JSON.stringify(results, null, 2));
   console.log(`PASS. Results: ${join(dir, "results.json")}`);
 } finally {

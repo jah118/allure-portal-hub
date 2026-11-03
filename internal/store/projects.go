@@ -8,14 +8,14 @@ import (
 )
 
 const (
-	projectCols = `p.slug,p.name,p.repository_url,p.default_branch,p.owner_id,u.username,p.enabled,p.deleting,p.created_at,
+	projectCols = `p.slug,p.name,p.repository_url,p.branch_url_template,p.default_branch,p.owner_id,u.username,p.enabled,p.deleting,p.created_at,
 		(SELECT count(*) FROM reports r WHERE r.project_slug=p.slug AND r.state NOT IN ('expired','deleted'))`
 	projectFrom = ` FROM projects p JOIN users u ON u.id=p.owner_id`
 )
 
 func scanProject(row scanner) (model.Project, error) {
 	var p model.Project
-	err := row.Scan(&p.Slug, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.OwnerID, &p.OwnerName,
+	err := row.Scan(&p.Slug, &p.Name, &p.RepositoryURL, &p.BranchURLTemplate, &p.DefaultBranch, &p.OwnerID, &p.OwnerName,
 		&p.Enabled, &p.Deleting, &p.CreatedAt, &p.RunCount)
 	return p, err
 }
@@ -28,20 +28,29 @@ func (s *Store) Projects(ctx context.Context) ([]model.Project, error) {
 	return collect(ctx, s.DB, scanProject, `SELECT `+projectCols+projectFrom+` ORDER BY p.name,p.slug`)
 }
 
+// ProjectLinks lists public navigation labels without loading report counts or ownership details.
+func (s *Store) ProjectLinks(ctx context.Context) ([]model.Project, error) {
+	return collect(ctx, s.DB, func(row scanner) (model.Project, error) {
+		var p model.Project
+		err := row.Scan(&p.Slug, &p.Name)
+		return p, err
+	}, `SELECT slug,name FROM projects WHERE deleting=0 ORDER BY name,slug`)
+}
+
 func (s *Store) SaveProject(ctx context.Context, p model.Project, create bool) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
 	if create {
 		_, err := s.DB.ExecContext(ctx,
-			`INSERT INTO projects(slug,name,repository_url,default_branch,owner_id,enabled,created_at)
-			 VALUES(?,?,?,?,?,?,?)`,
-			p.Slug, p.Name, p.RepositoryURL, p.DefaultBranch, p.OwnerID, p.Enabled, time.Now().Unix())
+			`INSERT INTO projects(slug,name,repository_url,branch_url_template,default_branch,owner_id,enabled,created_at)
+			 VALUES(?,?,?,?,?,?,?,?)`,
+			p.Slug, p.Name, p.RepositoryURL, p.BranchURLTemplate, p.DefaultBranch, p.OwnerID, p.Enabled, time.Now().Unix())
 		return err
 	}
 	return changed(s.DB.ExecContext(ctx,
-		`UPDATE projects SET name=?,repository_url=?,default_branch=?,owner_id=?,enabled=? WHERE slug=? AND deleting=0`,
-		p.Name, p.RepositoryURL, p.DefaultBranch, p.OwnerID, p.Enabled, p.Slug))
+		`UPDATE projects SET name=?,repository_url=?,branch_url_template=?,default_branch=?,owner_id=?,enabled=? WHERE slug=? AND deleting=0`,
+		p.Name, p.RepositoryURL, p.BranchURLTemplate, p.DefaultBranch, p.OwnerID, p.Enabled, p.Slug))
 }
 
 // MarkProjectDeleting hides the project and revokes its tokens; reconciliation removes its reports.

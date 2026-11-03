@@ -1,30 +1,29 @@
 # Releasing
 
-Push a version tag from an up-to-date `main` to release. Do not use **Draft a new release** on GitHub: the workflow
-creates the release itself and fails if one already exists.
+Push one new version tag from an up-to-date `main`. The workflow creates the GitHub release;
+do not create a release manually first.
 
 ```sh
-git checkout main && git pull
-git tag v0.1.0-rc.1 && git push origin v0.1.0-rc.1   # prerelease
-git tag v0.1.0 && git push origin v0.1.0             # stable
+# Bash / Git Bash: choose one unused version.
+VERSION=vX.Y.Z-rc.1
+git checkout main
+git pull --ff-only
+git tag "$VERSION"
+git push origin "$VERSION"
 ```
 
-[The release workflow](../.github/workflows/release.yaml) accepts only `vMAJOR.MINOR.PATCH` and
-`vMAJOR.MINOR.PATCH-rc.N` tags on commits in `main` history. It runs CI on the tagged commit, then builds and pushes
-both images for linux/amd64 and linux/arm64 with OCI labels, provenance and SBOM attestations. After both images exist,
-stable releases move `latest` and the workflow creates a GitHub release with generated notes, digests and pull
-commands. Release candidates are prereleases and never move `latest`; stable tags must be newer than the previous
-stable tag. Releases run one at a time.
+Replace `vX.Y.Z-rc.1` with an actual version: `vMAJOR.MINOR.PATCH-rc.N` for a release candidate
+or `vMAJOR.MINOR.PATCH` for stable. Stable versions must be newer than the previous stable tag.
 
-## When a release fails
+The [release workflow](../.github/workflows/release.yaml) validates the tag, runs CI, publishes both images for amd64
+and arm64, and creates release notes with digests and pull commands. Only stable releases update `latest`.
+Tags must point to commits in `main` history. Releases run one at a time.
 
-- **Validation rejected the tag** (bad format, not on `main`, not newer than the last stable tag): delete the tag, fix
-  the cause, and tag again.
+## If it fails
 
-  ```sh
-  git push --delete origin v0.1.0 && git tag -d v0.1.0
-  ```
+- **Tag validation failed:** correct the version or commit. If no release or images were published, remove the rejected
+  tag with `git push --delete origin "$VERSION"` and `git tag -d "$VERSION"`, then tag again.
+- **CI, build or release creation failed:** rerun the failed jobs in Actions. A retry may republish the same commit's
+  images; an existing release or another commit's image tag is never overwritten.
 
-- **A later job failed** (CI, image build, release creation): re-run the failed jobs from the Actions tab. An existing
-  release, or an image tag built from a different commit, is never overwritten; a retry of the same commit may
-  republish its images.
+Check that the release contains both image pull commands before using it in a deployment.

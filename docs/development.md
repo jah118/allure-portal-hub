@@ -1,0 +1,92 @@
+# Development and tests
+
+Use Go 1.27+ and Node 22+; the CI examples use Node 24.
+Run commands from the repository root. Docker tests need the Linux engine.
+GNU Make with a POSIX shell is optional; `make help` lists shortcuts.
+
+## Quick checks
+
+```sh
+npm ci --ignore-scripts
+go test ./... -count=1
+go vet ./...
+npm test
+npm run format:check
+```
+
+`make fast` also checks Go formatting, generated OpenAPI code, and Staticcheck.
+
+## Run during development
+
+Fill `.env` using the [setup guide](../README.md#start-locally), then run with Make and a POSIX shell:
+
+```sh
+make storage
+make run
+```
+
+Storage listens on `localhost:3000`; the portal database is in `.local/data`.
+Stop the portal with Ctrl+C and Storage with `make storage-stop`.
+For the complete container stack, use `docker compose up --build -d` instead.
+
+## Integration checks
+
+| Command                    | Checks                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run test:containers`  | Image builds, Compose health, publishing, Gitea comments, permissions, sessions, restart, revocation |
+| `npm run test:concurrency` | Concurrent readers and publishers; [measurements and limits](concurrency-testing.md)                 |
+| `npm run test:integration` | Native Storage, report history, retention, portable output, paired backup/restore                    |
+
+These suites use disposable data. Concurrency logs remain in `.local/concurrency-*`.
+They generate reports from test fixtures; they do not run Java/.NET test runtimes.
+The container suite uses real Gitea comments, simulated CI variables, and a fake GitLab note API.
+It does not run hosted CI runners or GitHub Actions.
+
+### Prepare native Storage
+
+For `test:integration` without Docker:
+
+```sh
+git clone --depth 1 --branch v1.1.2 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
+npm --prefix .local/report-storage install --omit=dev --ignore-scripts
+npm --prefix .local/tooling install --ignore-scripts typescript@5.9.3 @types/node@22
+node .local/tooling/node_modules/typescript/bin/tsc --project .local/report-storage/tsconfig.json --typeRoots .local/tooling/node_modules/@types
+go build -o .local/allure-portal-hub ./cmd/allure-portal-hub
+npm run test:integration
+```
+
+On Windows, build to `.local/allure-portal-hub.exe`.
+If Storage is already built, skip its setup. `STORAGE_SOURCE_DIR` selects another built checkout;
+`KEEP_INTEGRATION=true` retains test data.
+
+### Run real local CI runners
+
+The optional platform suite runs the example workflows on local Forgejo, Gitea, Woodpecker, and GitLab servers.
+It also tests the local shell publisher; GitHub Actions is not included.
+It publishes **committed HEAD**, so commit changes you want to test first.
+
+```sh
+node test/platforms/run.mjs forgejo
+```
+
+Choose `forgejo`, `gitea`, `woodpecker`, `gitlab`, or `local`; omit names to run all.
+Run only one instance: it uses fixed `allure-platforms` services and ports and removes them afterward.
+GitLab needs about 6 GB of memory and several minutes to start. `--keep` leaves the stack for inspection.
+
+## API changes
+
+Edit [internal/api/openapi.yaml](../internal/api/openapi.yaml), then run `go generate ./internal/api`
+(or `make openapi`). Commit the generated code too. Go tests check the contract and routes.
+The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
+
+## Dependencies and CI
+
+[CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
+Require its aggregate `CI` check before merging. Renovate opens dependency PRs for manual review.
+
+- Keep `allure` and `@allurereport/ci` versions aligned, action SHAs pinned, and Storage image digests pinned.
+- After oapi-codegen upgrades, regenerate the API.
+- For Scalar upgrades, update the version/integrity hash in `internal/portal/web/docs.html` and the script policy
+  in `internal/portal/docs.go` together.
+
+See [releasing](releasing.md) to publish images.

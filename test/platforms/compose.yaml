@@ -1,0 +1,133 @@
+# Real forges and CI runners for test/platforms/run.mjs, layered over the root compose.yaml.
+# Runners use the host's Docker socket: job containers join this network on the host daemon.
+networks:
+  default:
+    name: allure-platforms
+
+x-socket: &socket
+  - /var/run/docker.sock:/var/run/docker.sock
+
+services:
+  portal:
+    image: allure-platforms-portal
+    ports: !override
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18081:8081"
+
+  forgejo:
+    profiles: [forgejo, woodpecker]
+    image: data.forgejo.org/forgejo/forgejo:17.0.1
+    environment:
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__server__ROOT_URL: http://forgejo:3000/
+      FORGEJO__webhook__ALLOWED_HOST_LIST: "*"
+    ports:
+      - "127.0.0.1:13001:3000"
+
+  forgejo-runner:
+    profiles: [forgejo]
+    image: data.forgejo.org/forgejo/runner:13.2.1
+    user: "0:0"
+    working_dir: /tmp
+    environment:
+      RUNNER_TOKEN: ${FORGEJO_RUNNER_TOKEN:-}
+    command:
+      - sh
+      - -c
+      - >-
+        forgejo-runner register --no-interactive --instance http://forgejo:3000 --name local
+        --token "$$RUNNER_TOKEN" --labels ubuntu-latest:docker://node:24-bookworm &&
+        exec forgejo-runner daemon --config /runner.yaml
+    configs:
+      - source: runner
+        target: /runner.yaml
+    volumes: *socket
+
+  gitea:
+    profiles: [gitea]
+    image: gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__server__ROOT_URL: http://gitea:3000/
+    ports:
+      - "127.0.0.1:13004:3000"
+
+  gitea-runner:
+    profiles: [gitea]
+    image: gitea/act_runner:0.6
+    environment:
+      GITEA_INSTANCE_URL: http://gitea:3000
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_TOKEN:-}
+      GITEA_RUNNER_NAME: local
+      GITEA_RUNNER_LABELS: ubuntu-latest:docker://node:24-bookworm
+      CONFIG_FILE: /runner.yaml
+    configs:
+      - source: runner
+        target: /runner.yaml
+    volumes: *socket
+
+  woodpecker:
+    profiles: [woodpecker]
+    image: woodpeckerci/woodpecker-server:v3
+    environment:
+      WOODPECKER_HOST: http://woodpecker:8000
+      WOODPECKER_OPEN: "true"
+      WOODPECKER_ADMIN: ci-bot
+      WOODPECKER_AGENT_SECRET: ${AGENT_SECRET:-}
+      WOODPECKER_FORGEJO: "true"
+      WOODPECKER_FORGEJO_URL: http://forgejo:3000
+      WOODPECKER_FORGEJO_CLIENT: ${WOODPECKER_CLIENT:-}
+      WOODPECKER_FORGEJO_SECRET: ${WOODPECKER_SECRET:-}
+    ports:
+      - "127.0.0.1:13002:8000"
+
+  woodpecker-agent:
+    profiles: [woodpecker]
+    image: woodpeckerci/woodpecker-agent:v3
+    environment:
+      WOODPECKER_SERVER: woodpecker:9000
+      WOODPECKER_AGENT_SECRET: ${AGENT_SECRET:-}
+      WOODPECKER_BACKEND_DOCKER_NETWORK: allure-platforms
+    volumes: *socket
+
+  gitlab:
+    profiles: [gitlab]
+    image: gitlab/gitlab-ce:19.4.5-ce.0
+    hostname: gitlab
+    shm_size: 256m
+    environment:
+      # Trimmed to fit a laptop; none of these services are under test.
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://gitlab'
+        prometheus_monitoring['enable'] = false
+        puma['worker_processes'] = 0
+        sidekiq['concurrency'] = 5
+        gitlab_kas['enable'] = false
+        registry['enable'] = false
+    ports:
+      - "127.0.0.1:13003:80"
+
+  gitlab-runner:
+    profiles: [gitlab]
+    image: gitlab/gitlab-runner:alpine-v19.4.0
+    environment:
+      RUNNER_TOKEN: ${GITLAB_RUNNER_TOKEN:-}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        gitlab-runner register --non-interactive --url http://gitlab --token "$$RUNNER_TOKEN"
+        --executor docker --docker-image node:24-bookworm --docker-network-mode allure-platforms
+        --docker-pull-policy if-not-present --clone-url http://gitlab &&
+        exec gitlab-runner run
+    volumes: *socket
+
+configs:
+  runner:
+    content: |
+      container:
+        network: allure-platforms

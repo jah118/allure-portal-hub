@@ -320,7 +320,7 @@ try {
   await writeFile(join(results, "empty-attachment.txt"), "");
 
   async function publish(provider, branch, prNumber = "") {
-    const vars = { ALLURE_TOKEN: token, GITEA_TOKEN: gitToken };
+    const vars = { ALLURE_TOKEN: token, ALLURE_COMMENT_TOKEN: gitToken };
     if (provider === "woodpecker")
       Object.assign(vars, {
         CI_PIPELINE_NUMBER: "42",
@@ -332,7 +332,43 @@ try {
         CI_COMMIT_TARGET_BRANCH: prNumber ? "main" : "",
         CI_COMMIT_PULL_REQUEST: prNumber,
       });
-    else
+    else if (provider === "gitlab")
+      Object.assign(vars, {
+        // Allure's merge request note needs a real GitLab API; the unit tests cover that call.
+        ALLURE_COMMENT_TOKEN: "",
+        GITLAB_CI: "true",
+        CI_PIPELINE_ID: "44",
+        CI_PIPELINE_URL: `${gitHost}/group/sub/app/-/pipelines/44`,
+        CI_PROJECT_NAME: "app",
+        CI_PROJECT_PATH: "group/sub/app",
+        CI_PROJECT_URL: `${gitHost}/group/sub/app`,
+        CI_COMMIT_REF_NAME: branch,
+        CI_COMMIT_SHA: "gitlab-sha",
+        CI_MERGE_REQUEST_IID: prNumber,
+        CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: branch,
+        CI_MERGE_REQUEST_TARGET_BRANCH_NAME: "main",
+      });
+    else if (provider === "forgejo") {
+      await writeFile(
+        join(workspace, "event.json"),
+        JSON.stringify({
+          number: Number(prNumber),
+          pull_request: { head: { ref: branch, sha: "forgejo-sha" }, base: { ref: "main" } },
+        }),
+      );
+      Object.assign(vars, {
+        // Forgejo's documented variables: no GITEA_ names, and GITHUB_ACTIONS is set.
+        GITHUB_ACTIONS: "true",
+        FORGEJO_ACTIONS: "true",
+        GITHUB_REPOSITORY: "ci-bot/app",
+        GITHUB_SERVER_URL: gitHost,
+        GITHUB_RUN_ID: "45",
+        GITHUB_RUN_NUMBER: "45",
+        GITHUB_HEAD_REF: branch,
+        GITHUB_BASE_REF: "main",
+        GITHUB_EVENT_PATH: "/workspace/event.json",
+      });
+    } else
       Object.assign(vars, {
         GITEA_REPOSITORY: "ci-bot/app",
         GITEA_SERVER_URL: gitHost,
@@ -394,6 +430,27 @@ try {
   const projectRuns = await json(`${portal}/api/v1/projects/containers/reports`);
   assert.equal(projectRuns.length, 3);
   assert.equal(projectRuns[0].metadata.prNumber, String(pr.number));
+
+  console.log("Publishing with simulated GitLab CI and Forgejo Actions environments…");
+  await publish("forgejo", "feature/pr", String(pr.number));
+  comments = await json(
+    `${gitLocal}/api/v1/repos/ci-bot/app/issues/${pr.number}/comments`,
+    git("GET"),
+  );
+  assert.equal(comments.length, 1, "Forgejo must update the same comment through the Gitea API");
+  assert.equal(comments[0].id, commentId);
+  const [forgejoRun] = await json(`${portal}/api/v1/projects/containers/reports`);
+  assert.equal(forgejoRun.metadata.commitSha, "forgejo-sha");
+  assert.equal(forgejoRun.metadata.prUrl, `${gitHost}/ci-bot/app/pulls/${pr.number}`);
+  await publish("gitlab", "feature/gitlab", "7");
+  const [gitlabRun] = await json(`${portal}/api/v1/projects/containers/reports`);
+  assert.equal(gitlabRun.branch, "feature/gitlab");
+  assert.equal(gitlabRun.metadata.commitSha, "gitlab-sha");
+  assert.equal(gitlabRun.metadata.prNumber, "7");
+  assert.equal(gitlabRun.metadata.targetBranch, "main");
+  assert.equal(gitlabRun.metadata.prUrl, `${gitHost}/group/sub/app/-/merge_requests/7`);
+  assert.equal(gitlabRun.metadata.buildUrl, `${gitHost}/group/sub/app/-/pipelines/44`);
+
   await docker([...compose, "restart", "portal"]);
   await ready(`${portal}/healthz`);
   assert.equal((await fetch(`${reports}/${reportId}/awesome/index.html`)).status, 200);
@@ -408,7 +465,7 @@ try {
     401,
   );
   console.log(
-    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea publication, real Gitea PR comments with scoped credentials, restart and revocation.",
+    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
   );
 } catch (error) {
   await docker(["logs", "--tail", "25", gitea]).catch(() => {});

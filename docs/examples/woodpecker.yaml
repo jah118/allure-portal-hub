@@ -13,8 +13,8 @@ steps:
     environment:
       ALLURE_TOKEN:
         from_secret: allure_token
-      GITEA_TOKEN:
-        from_secret: allure_gitea_token
+      ALLURE_COMMENT_TOKEN:
+        from_secret: allure_comment_token
         # Omit this mapping if PR comments are not needed; do not reference a missing secret.
     # Run after either test outcome. A failed test step keeps the pipeline failed.
     when:

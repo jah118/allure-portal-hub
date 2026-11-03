@@ -3,6 +3,25 @@ document.addEventListener("submit", (event) => {
   if (message && !window.confirm(message)) event.preventDefault();
 });
 
+for (const switcher of document.querySelectorAll("[data-project-switcher]")) {
+  const search = switcher.querySelector("[data-project-search]");
+  const options = [...switcher.querySelectorAll("[data-project-option]")];
+  const empty = switcher.querySelector("[data-project-empty]");
+  search.hidden = false;
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase();
+    for (const option of options) option.hidden = !option.textContent.toLowerCase().includes(query);
+    empty.hidden = options.some((option) => !option.hidden);
+  });
+  switcher.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      switcher.open = false;
+      switcher.querySelector("summary").focus();
+    }
+  });
+}
+
 const latestError = document.getElementById("latest-error");
 if (latestError?.open) {
   latestError.close();

@@ -109,7 +109,7 @@ func (s *Service) CompletePending(ctx context.Context, id, token string) (int, e
 		return status, err
 	}
 	// Upstream serves draft indexes too; only a successful completion or its immutable conflict proves completion.
-	exists, _, err := s.Storage.Probe(ctx, id)
+	exists, err := s.Storage.Probe(ctx, id)
 	if err != nil {
 		return 0, err
 	}

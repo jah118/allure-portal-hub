@@ -120,12 +120,13 @@ type page struct {
 	NewUser    model.User
 
 	// project
-	Project     model.Project
-	Runs        []model.Run
-	Branch      string
-	Branches    []string
-	Before      int64
-	LatestError string
+	Project      model.Project
+	Runs         []model.Run
+	Branch       string
+	Branches     []string
+	Before       int64
+	LatestError  string
+	ProjectLinks []model.Project
 
 	// edit and token
 	CreateProject   bool
@@ -134,6 +135,7 @@ type page struct {
 	Token           string
 	GiteaSetup      string
 	WoodpeckerSetup string
+	GitLabSetup     string
 }
 
 func renderView(w io.Writer, view string, data page) error {
@@ -143,7 +145,7 @@ func renderView(w io.Writer, view string, data page) error {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, view string, data page) {
 	data.Session = session(r)
 	data.ReportOrigin = p.config.ReportBaseURL
-	data.GiteaSetup, data.WoodpeckerSetup = giteaSetup, woodpeckerSetup
+	data.GiteaSetup, data.WoodpeckerSetup, data.GitLabSetup = giteaSetup, woodpeckerSetup, gitlabSetup
 	var b bytes.Buffer
 	if err := renderView(&b, view, data); err != nil {
 		slog.Error("render page", "view", view, "error", err)

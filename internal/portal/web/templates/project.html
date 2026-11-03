@@ -5,6 +5,19 @@
   <div>
     <div class="eyebrow">PROJECT / {{.Project.Slug}}</div>
     <h1>{{.Project.Name}}</h1>
+    <details class="project-switcher" data-project-switcher>
+      <summary>Switch project <span class="muted">· {{.Project.Slug}}</span></summary>
+      <div class="project-menu">
+        <label for="project-search">Find a project</label>
+        <input id="project-search" type="search" placeholder="Search name or slug…" data-project-search hidden>
+        <ul aria-label="Projects">
+          {{- range .ProjectLinks}}
+          <li data-project-option><a href="/p/{{.Slug}}" {{if eq .Slug $.Project.Slug}}aria-current="page"{{end}}>{{.Name}} <span class="muted">{{.Slug}}</span></a></li>
+          {{- end}}
+        </ul>
+        <p role="status" data-project-empty hidden>No projects found.</p>
+      </div>
+    </details>
     <p class="muted">Owned by {{.Project.OwnerName}}
       {{- if .Project.RepositoryURL}} · <a href="{{.Project.RepositoryURL}}" rel="noreferrer">Repository ↗</a>{{end}}</p>
   </div>
@@ -47,14 +60,18 @@
     {{- range .Runs}}
     <tr>
       <td>
-        <strong>{{if .Name}}{{.Name}}{{else}}Run {{.Sequence}}{{end}}</strong>
+        <strong>{{if eq .State "ready"}}<a href="{{$.ReportOrigin}}/-/view/{{.ID}}">{{end}}{{if .Name}}{{.Name}}{{else}}Run {{.Sequence}}{{end}}{{if eq .State "ready"}}</a>{{end}}</strong>
         <div class="mono muted">{{short .ID}}{{if .Metadata.CommitSHA}} · {{short .Metadata.CommitSHA}}{{end}}</div>
         {{- if .Metadata.BuildURL}}
         <a href="{{.Metadata.BuildURL}}" rel="noreferrer">CI build ↗</a>
         {{- end}}
       </td>
       <td>
-        <a class="mono" href="/p/{{$.Project.Slug}}?branch={{.Branch}}">{{.Branch}}</a>
+        <span class="mono">{{.Branch}}</span>
+        <div>
+          {{- with $.Project.BranchURL .Branch}}<a href="{{.}}" rel="noreferrer">View branch ↗</a> · {{end}}
+          <a href="/p/{{$.Project.Slug}}?branch={{.Branch}}" aria-label="Filter reports for branch {{.Branch}}">Filter reports</a>
+        </div>
         {{- if .Metadata.PRNumber}}
         <div>
           {{- if .Metadata.PRURL}}<a href="{{.Metadata.PRURL}}" rel="noreferrer">PR #{{.Metadata.PRNumber}} ↗</a>
@@ -80,7 +97,7 @@
       </td>
       <td class="muted">{{date .CreatedAt}}</td>
       <td class="actions">
-        {{- if eq .State "ready"}}<a href="{{$.ReportOrigin}}/{{.ID}}">Open ↗</a>{{end}}
+        {{- if eq .State "ready"}}<a href="{{$.ReportOrigin}}/-/view/{{.ID}}">Open ↗</a>{{end}}
         {{- if and $manage (ne .State "deleted") (ne .State "expired")}}
         <form method="post" action="/admin/projects/{{$.Project.Slug}}/reports/{{.ID}}/delete"
               data-confirm="Delete this report? This cannot be undone.">

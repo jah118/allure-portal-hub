@@ -264,8 +264,8 @@ paths:
       tags:
       - Projects
       security: []
-      description: Returns the URL of the newest accepted ready report, independent of completion order. Browsers can open
-        /p/{slug}/latest instead, which redirects to the report.
+      description: Returns the report-viewer URL of the newest accepted ready report, independent of completion order. Browsers can open
+        /p/{slug}/latest instead, which redirects to the viewer. Existing native report URLs remain available.
       parameters:
       - $ref: '#/components/parameters/slug'
       - name: branch
@@ -1259,6 +1259,28 @@ paths:
           $ref: '#/components/responses/Error'
         '502':
           $ref: '#/components/responses/Error'
+  /-/view/{id}:
+    servers:
+    - url: http://localhost:8081
+      description: Public report and CI publishing origin
+    get:
+      operationId: viewReport
+      summary: View a published report with portal navigation
+      tags:
+      - Public reports
+      security: []
+      description: A toolbar links to the owning project and branch, the project directory, and the unchanged native report. Only ready reports belonging to a non-deleting project are available.
+      parameters:
+      - $ref: '#/components/parameters/reportId'
+      responses:
+        '200':
+          description: HTML viewer containing the native report in an iframe.
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
   /reports/tree:
     servers:
     - url: http://localhost:8081
@@ -1392,6 +1414,7 @@ components:
       - slug
       - name
       - repositoryUrl
+      - branchUrlTemplate
       - defaultBranch
       - ownerId
       - enabled
@@ -1410,6 +1433,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
@@ -1448,6 +1476,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
@@ -1474,6 +1507,11 @@ components:
           type: string
           description: Empty or an absolute HTTP(S) URL without embedded credentials; at most 2048 UTF-8 bytes.
           example: https://git.example/team/api
+        branchUrlTemplate:
+          type: string
+          maxLength: 2048
+          description: Optional absolute HTTP(S) URL without credentials containing {branch} once in its path or query. Empty selects defaults for recognized public forges; unknown hosts need an explicit template.
+          example: https://git.example/team/api/src/branch/{branch}
         defaultBranch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.

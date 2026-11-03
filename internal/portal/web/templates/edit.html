@@ -13,6 +13,16 @@
         <small>Permanent identifier used in report URLs and CI credentials.</small></label>
       <label>Repository URL<input name="repositoryUrl" value="{{.Project.RepositoryURL}}" type="url"
                                   placeholder="https://git.example.com/team/project"></label>
+      <label>Branch URL template (optional)<input name="branchUrlTemplate" value="{{.Project.BranchURLTemplate}}"
+                                  placeholder="https://git.example.com/team/project/src/branch/{branch}" maxlength="2048">
+        <small>Use {branch} where the branch name belongs. Leave blank for automatic links on github.com, gitea.com, codeberg.org and gitlab.com.</small></label>
+      <details>
+        <summary>Branch links for self-hosted and other forges</summary>
+        <p>Copy a branch URL from your forge and replace the branch name with {branch}.</p>
+        <p>GitHub: https://git.example.com/team/project/tree/{branch}<br>
+          Gitea / Forgejo: https://git.example.com/team/project/src/branch/{branch}<br>
+          GitLab: https://git.example.com/group/project/-/tree/{branch}</p>
+      </details>
       <label>Main branch<input name="defaultBranch" value="{{.Project.DefaultBranch}}" required maxlength="255"></label>
       {{- if .Users}}
       <label>Owner<select name="ownerId">
@@ -39,23 +49,29 @@
   <h2>Connect CI</h2>
   <ol>
     <li>Configure your test framework's official Allure reporter to write <code>allure-results</code>.</li>
-    <li>Create a project token below. Save it as <code>ALLURE_TOKEN</code> in Gitea or <code>allure_token</code> in
-      Woodpecker secrets. It already contains the report server address and is scoped to this project.</li>
+    <li>Create a project token below. Save it as <code>ALLURE_TOKEN</code> in your CI secrets, or
+      <code>allure_token</code> in Woodpecker. It already contains the report server address and is scoped to this
+      project.</li>
     <li>Add the publication step after tests, replacing the publisher repository or image placeholder with your pinned
       deployment.</li>
   </ol>
   <p>Only expose secrets to trusted pipelines. Reports and attachments are public. Woodpecker requires approval and
     explicit PR access to secrets.</p>
-  <p>Optional PR comments need a separate Gitea bot token with <code>read:user</code> and <code>write:issue</code>
-    scopes. Save it as <code>ALLURE_GITEA_TOKEN</code> in Gitea or <code>allure_gitea_token</code> in Woodpecker. Omit
-    its input/mapping when comments are not needed.</p>
+  <p>Optional PR comments need a separate token, saved as <code>ALLURE_COMMENT_TOKEN</code> or
+    <code>allure_comment_token</code> in Woodpecker. On Gitea and Forgejo use a bot token with <code>read:user</code>
+    and <code>write:issue</code> scopes. On GitLab use a project access token with the <code>api</code> scope. Omit its
+    input/mapping when comments are not needed. GitHub comments use the official Allure action; see the README.</p>
   <details>
-    <summary>Gitea Actions publication step</summary>
+    <summary>Gitea / Forgejo Actions publication step</summary>
     <label>Copy into your job's steps<textarea rows="9" readonly spellcheck="false">{{.GiteaSetup}}</textarea></label>
   </details>
   <details>
     <summary>Woodpecker publication step</summary>
     <label>Copy into your pipeline's steps<textarea rows="12" readonly spellcheck="false">{{.WoodpeckerSetup}}</textarea></label>
+  </details>
+  <details>
+    <summary>GitLab CI publication job</summary>
+    <label>Copy into your .gitlab-ci.yml<textarea rows="9" readonly spellcheck="false">{{.GitLabSetup}}</textarea></label>
   </details>
   <p class="muted">Verify the test job produced results before publishing. A report may already be live if a later
     metadata or comment update fails.</p>
@@ -69,7 +85,7 @@
     <form class="inline" method="post" action="/admin/projects/{{.Project.Slug}}/tokens">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <label for="token-name" class="sr-only">Token name</label>
-      <input id="token-name" name="name" value="{{.TokenName}}" placeholder="e.g. Gitea production pipeline" required maxlength="100">
+      <input id="token-name" name="name" value="{{.TokenName}}" placeholder="e.g. Production pipeline" required maxlength="100">
       <button>Create token</button>
     </form>
     {{- range .Tokens}}

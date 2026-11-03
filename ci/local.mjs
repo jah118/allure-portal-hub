@@ -3,7 +3,7 @@
 //
 //   ALLURE_TOKEN=... node /path/to/allure-portal-hub/ci/local.mjs [allure-results...]
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { publish } from "./publish.mjs";
 
@@ -20,7 +20,8 @@ export function repository(remote) {
 
 export function localEnvironment(env = process.env, git = gitOutput) {
   const { server, repo } = repository(git("remote", "get-url", "origin"));
-  const branch = env.GITHUB_REF_NAME || git("rev-parse", "--abbrev-ref", "HEAD");
+  const checkedOutBranch = git("rev-parse", "--abbrev-ref", "HEAD");
+  const branch = env.GITHUB_REF_NAME || checkedOutBranch;
   if (branch === "HEAD") throw new Error("Detached HEAD: set GITHUB_REF_NAME to the branch name");
   // Explicit variables win, e.g. when the forge's web origin differs from its SSH remote.
   return {
@@ -29,6 +30,8 @@ export function localEnvironment(env = process.env, git = gitOutput) {
     GITHUB_REF_NAME: branch,
     GITHUB_SHA: git("rev-parse", "HEAD"),
     ...env,
+    // Native Allure reads the checked-out branch; retain the adapter for explicit overrides.
+    ALLURE_LOCAL_BRANCH_COMPAT: String(branch !== checkedOutBranch),
   };
 }
 
@@ -36,7 +39,7 @@ function gitOutput(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     process.exitCode = await publish(localEnvironment(), process.argv.slice(2));
   } catch (error) {
