@@ -243,7 +243,12 @@ test("GitLab CI posts Allure's merge request note with the published report link
 });
 test("Gitea aliases and event payload preserve the PR head commit", () => {
   const m = metadata(
-    { GITHUB_REPOSITORY: "team/app", GITHUB_SERVER_URL: "https://git.example", GITHUB_RUN_ID: "7" },
+    {
+      GITHUB_REPOSITORY: "team/app",
+      GITHUB_SERVER_URL: "https://git.example",
+      GITHUB_RUN_ID: "7",
+      GITHUB_RUN_NUMBER: "2",
+    },
     {
       number: 4,
       pull_request: { head: { ref: "fix/slash", sha: "head-sha" }, base: { ref: "release" } },
@@ -252,7 +257,7 @@ test("Gitea aliases and event payload preserve the PR head commit", () => {
   assert.equal(m.branch, "fix/slash");
   assert.equal(m.commitSha, "head-sha");
   assert.equal(m.targetBranch, "release");
-  assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/7");
+  assert.equal(m.buildUrl, "https://git.example/team/app/actions/runs/2");
   const env = ciEnvironment({ GITHUB_ACTIONS: "true", GITEA_ACTIONS: "true" }, m);
   assert.equal(env.DRONE_PULL_REQUEST, "4");
   assert.equal(env.DRONE_SOURCE_BRANCH, "fix/slash");
