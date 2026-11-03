@@ -1,7 +1,8 @@
 # Development and tests
 
-Use Go 1.27+, Node 22+ (Node 24 recommended), and Docker with Linux containers for container tests.
-Run commands from the repository root. GNU Make is optional; `make help` lists shortcuts.
+Use Go 1.27+ and Node 22+; the CI examples use Node 24.
+Run commands from the repository root. Docker tests need the Linux engine.
+GNU Make with a POSIX shell is optional; `make help` lists shortcuts.
 
 ## Quick checks
 
@@ -13,36 +14,37 @@ npm test
 npm run format:check
 ```
 
-With GNU Make and a POSIX shell, `make fast` also checks Go formatting, generated OpenAPI code and Staticcheck.
+`make fast` also checks Go formatting, generated OpenAPI code, and Staticcheck.
 
-## Run the portal during development
+## Run during development
 
-Copy `.env.example` to `.env` and fill the required secrets as described in the [README](../README.md#start-locally).
-Then, with GNU Make and a POSIX shell:
+Fill `.env` using the [setup guide](../README.md#start-locally), then run with Make and a POSIX shell:
 
 ```sh
 make storage
 make run
 ```
 
-Storage listens on `localhost:3000`; the portal keeps its database in `.local/data`.
+Storage listens on `localhost:3000`; the portal database is in `.local/data`.
 Stop the portal with Ctrl+C and Storage with `make storage-stop`.
-For the complete container stack instead, run `docker compose up --build -d`.
+For the complete container stack, use `docker compose up --build -d` instead.
 
 ## Integration checks
 
-| Command                    | What it checks                                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:containers`  | Builds both images; tests isolated Compose services, publishing, Gitea comments, ownership, sessions, restart and revocation |
-| `npm run test:concurrency` | Multi-project publishing with concurrent readers; see [results and limits](concurrency-testing.md)                           |
-| `npm run test:integration` | Real CLI and a local Storage checkout, including history, retention, portable output and paired backup/restore               |
+| Command                    | Checks                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run test:containers`  | Image builds, Compose health, publishing, Gitea comments, permissions, sessions, restart, revocation |
+| `npm run test:concurrency` | Concurrent readers and publishers; [measurements and limits](concurrency-testing.md)                 |
+| `npm run test:integration` | Native Storage, report history, retention, portable output, paired backup/restore                    |
 
-Container tests use disposable services and volumes. Concurrency tests retain logs under `.local/concurrency-*`.
-These checks do not use the deployment's data or run the actual Java/.NET test runtimes.
-The container suite exercises Woodpecker, Gitea, Forgejo and GitLab variables and real Gitea comments.
-It does not run hosted CI runners; GitLab notes use a fake API, and GitHub Actions is not exercised by that suite.
+These suites use disposable data. Concurrency logs remain in `.local/concurrency-*`.
+They generate reports from test fixtures; they do not run Java/.NET test runtimes.
+The container suite uses real Gitea comments, simulated CI variables, and a fake GitLab note API.
+It does not run hosted CI runners or GitHub Actions.
 
-To prepare the Storage checkout for `test:integration` without Docker:
+### Prepare native Storage
+
+For `test:integration` without Docker:
 
 ```sh
 git clone --depth 1 --branch v1.1.2 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
@@ -53,18 +55,38 @@ go build -o .local/allure-portal-hub ./cmd/allure-portal-hub
 npm run test:integration
 ```
 
-On Windows, use `.local/allure-portal-hub.exe` as the build output.
-Use `STORAGE_SOURCE_DIR` for another built Storage checkout, or `KEEP_INTEGRATION=true` to retain test data.
+On Windows, build to `.local/allure-portal-hub.exe`.
+If Storage is already built, skip its setup. `STORAGE_SOURCE_DIR` selects another built checkout;
+`KEEP_INTEGRATION=true` retains test data.
 
-## API changes and dependencies
+### Run real local CI runners
 
-Edit `internal/api/openapi.yaml`, then run `go generate ./internal/api` (or `make openapi`). Commit the generated code too.
-Go tests validate the contract and routes. The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
+The optional platform suite runs the example workflows on local Forgejo, Gitea, Woodpecker, and GitLab servers.
+It also tests the local shell publisher; GitHub Actions is not included.
+It publishes **committed HEAD**, so commit changes you want to test first.
 
-The [CI workflow](../.github/workflows/ci.yaml) adds race tests, Staticcheck, dependency vulnerability checks and
-amd64/arm64 container integration. Require its aggregate `CI` check before merging.
+```sh
+node test/platforms/run.mjs forgejo
+```
 
-Renovate opens dependency PRs for manual review. Keep Allure CLI and `@allurereport/ci` versions aligned.
-After oapi-codegen upgrades, regenerate the API. Scalar upgrades require matching changes to the version and integrity
-hash in `internal/portal/web/docs.html` and the script policy in `internal/portal/docs.go`.
-Keep action SHAs and Storage image digests pinned. See [releasing](releasing.md) to publish images.
+Choose `forgejo`, `gitea`, `woodpecker`, `gitlab`, or `local`; omit names to run all.
+Run only one instance: it uses fixed `allure-platforms` services and ports and removes them afterward.
+GitLab needs about 6 GB of memory and several minutes to start. `--keep` leaves the stack for inspection.
+
+## API changes
+
+Edit [internal/api/openapi.yaml](../internal/api/openapi.yaml), then run `go generate ./internal/api`
+(or `make openapi`). Commit the generated code too. Go tests check the contract and routes.
+The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
+
+## Dependencies and CI
+
+[CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
+Require its aggregate `CI` check before merging. Renovate opens dependency PRs for manual review.
+
+- Keep `allure` and `@allurereport/ci` versions aligned, action SHAs pinned, and Storage image digests pinned.
+- After oapi-codegen upgrades, regenerate the API.
+- For Scalar upgrades, update the version/integrity hash in `internal/portal/web/docs.html` and the script policy
+  in `internal/portal/docs.go` together.
+
+See [releasing](releasing.md) to publish images.
