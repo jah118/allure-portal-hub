@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { publish, updatePrSummary } from "../../ci/publish.mjs";
@@ -403,5 +404,27 @@ test("failed generation cannot reuse a previously published report", async () =>
   } finally {
     globalThis.fetch = fetcher;
     await rm(output, { recursive: true, force: true });
+  }
+});
+
+// act-based runners (Forgejo, Gitea) start the action through the /var/run -> /run symlink.
+test("the publisher and local entry points run when started through a symlink", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "allure-symlink-"));
+  const link = join(dir, "ci");
+  try {
+    try {
+      await symlink(fileURLToPath(new URL("../../ci", import.meta.url)), link, "junction");
+    } catch (error) {
+      return t.skip(`cannot create a symlink here: ${error.code}`);
+    }
+    for (const script of ["publish.mjs", "local.mjs"]) {
+      const output = execFileSync(process.execPath, [join(link, script)], {
+        encoding: "utf8",
+        env: { ...process.env, ALLURE_TOKEN: "", ALLURE_SKIP_WITHOUT_TOKEN: "true" },
+      });
+      assert.match(output, /Allure publication skipped/, script);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

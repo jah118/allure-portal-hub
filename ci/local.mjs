@@ -3,7 +3,7 @@
 //
 //   ALLURE_TOKEN=... node /path/to/allure-portal-hub/ci/local.mjs [allure-results...]
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { publish } from "./publish.mjs";
 
@@ -39,7 +39,7 @@ function gitOutput(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     process.exitCode = await publish(localEnvironment(), process.argv.slice(2));
   } catch (error) {
