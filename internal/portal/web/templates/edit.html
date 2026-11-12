@@ -9,8 +9,8 @@
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <label>Project name<input name="name" value="{{.Project.Name}}" required maxlength="200"></label>
       <label>Project slug<input name="slug" value="{{.Project.Slug}}" {{if not .CreateProject}}readonly{{end}}
-                                pattern="[a-z0-9][a-z0-9-]{0,62}" required maxlength="63">
-        <small>Permanent identifier used in report URLs and CI credentials.</small></label>
+                                pattern="[a-z0-9][a-z0-9\-]{0,62}" required maxlength="63">
+        <small>Use 1–63 lowercase letters, digits, or hyphens; start with a letter or digit. Permanent identifier used in report URLs and CI credentials.</small></label>
       <label>Repository URL<input name="repositoryUrl" value="{{.Project.RepositoryURL}}" type="url"
                                   placeholder="https://git.example.com/team/project"></label>
       <label>Branch URL template (optional)<input name="branchUrlTemplate" value="{{.Project.BranchURLTemplate}}"

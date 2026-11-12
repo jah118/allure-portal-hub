@@ -23,7 +23,7 @@
   </div>
   <div class="actions">
     <a class="button" href="/p/{{.Project.Slug}}/latest{{if .Branch}}?branch={{.Branch}}{{end}}"
-       data-latest="/api/v1/projects/{{.Project.Slug}}/latest{{if .Branch}}?branch={{query .Branch}}{{end}}">Latest report ↗</a>
+       data-latest="/api/v1/projects/{{.Project.Slug}}/latest{{if .Branch}}?branch={{query .Branch}}{{end}}">Latest on {{if .Branch}}{{.Branch}}{{else}}{{.Project.DefaultBranch}}{{end}} ↗</a>
     {{- if $manage}}
     <a class="button quiet" href="/admin/projects/{{.Project.Slug}}">Settings</a>
     {{- end}}
@@ -93,6 +93,8 @@
         <div>
           <span class="passed">{{.Summary.Passed}} passed</span> ·
           <span class="failures">{{.Summary.Failed}} failed · {{.Summary.Broken}} broken</span>
+          {{if .Summary.Skipped}} · {{.Summary.Skipped}} skipped{{end}}
+          {{if .Summary.Unknown}} · {{.Summary.Unknown}} unknown{{end}}
         </div>
       </td>
       <td class="muted">{{date .CreatedAt}}</td>
@@ -102,6 +104,8 @@
         <form method="post" action="/admin/projects/{{$.Project.Slug}}/reports/{{.ID}}/delete"
               data-confirm="Delete this report? This cannot be undone.">
           <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+          <input type="hidden" name="branch" value="{{$.Branch}}">
+          <input type="hidden" name="before" value="{{$.CurrentBefore}}">
           <button class="quiet danger">Delete</button>
         </form>
         {{- end}}
@@ -109,13 +113,14 @@
     </tr>
     {{- else}}
     <tr>
-      <td colspan="6" class="empty">No reports yet. Publish from CI to see test results here.</td>
+      <td colspan="6" class="empty">{{if .CurrentBefore}}No older reports.{{else if .Branch}}No reports for this branch.{{else}}No reports yet. Publish from CI to see test results here.{{end}}</td>
     </tr>
     {{- end}}
     </tbody>
   </table>
 </div>
 
+{{if .CurrentBefore}}<p><a href="/p/{{.Project.Slug}}?branch={{.Branch}}">← Newest reports</a></p>{{end}}
 {{- if .Before}}
 <p><a class="button quiet" href="/p/{{.Project.Slug}}?branch={{.Branch}}&amp;before={{.Before}}">Older reports →</a></p>
 {{- end}}

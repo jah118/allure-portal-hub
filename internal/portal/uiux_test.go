@@ -1,0 +1,76 @@
+package portal
+
+import (
+	"allure-portal-hub/internal/config"
+	"allure-portal-hub/internal/model"
+	"allure-portal-hub/internal/store"
+	"bytes"
+	"context"
+	"fmt"
+	"html"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLoginReturnPath(t *testing.T) {
+	for _, raw := range []string{"", "https://evil.example/admin", "//evil.example/admin", "/other", "/admin\\evil", "/admin\r\nLocation: evil"} {
+		if got := loginReturnPath(raw); got != "/admin" {
+			t.Fatalf("unsafe redirect %q: %q", raw, got)
+		}
+	}
+	const target = "/admin/projects/sample?tab=settings"
+	if got := loginReturnPath(target); got != target {
+		t.Fatal(got)
+	}
+}
+
+func TestHistoryPaginationBoundary(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "portal.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DB.Close()
+	u := model.User{ID: "owner", Username: "owner", Role: model.RoleAdmin, Enabled: true, PasswordHash: "test"}
+	if err = s.SaveUser(ctx, u, true); err != nil {
+		t.Fatal(err)
+	}
+	project := model.Project{Slug: "sample", Name: "Sample", OwnerID: u.ID, DefaultBranch: "main", Enabled: true}
+	if err = s.SaveProject(ctx, project, true); err != nil {
+		t.Fatal(err)
+	}
+	p := &Portal{store: s, config: &config.Config{ReportBaseURL: "http://reports.example"}}
+	for i := 1; i <= 101; i++ {
+		if _, err = s.Reserve(ctx, model.Run{ID: fmt.Sprintf("run-%d", i), ProjectSlug: "sample", Branch: "main"}); err != nil {
+			t.Fatal(err)
+		}
+		if i < 100 {
+			continue
+		}
+		r := httptest.NewRequest("GET", "/p/sample?branch=main", nil)
+		r.SetPathValue("slug", "sample")
+		w := httptest.NewRecorder()
+		p.renderProject(w, r, "", 0)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if got := strings.Contains(w.Body.String(), "Older reports →"); got != (i == 101) {
+			t.Fatalf("%d reports: older link=%v", i, got)
+		}
+	}
+}
+
+func TestHistoryContextAndCountsRendered(t *testing.T) {
+	var b bytes.Buffer
+	data := page{Project: model.Project{Slug: "sample", DefaultBranch: "main"}, Session: model.Session{User: model.User{ID: "admin", Role: model.RoleAdmin}}, Branch: "feature/a+b", CurrentBefore: 42, Runs: []model.Run{{ID: "run", State: model.StateReady, Summary: model.Summary{Total: 10, Passed: 7, Skipped: 2, Unknown: 1}}}}
+	if err := renderView(&b, "project", data); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`name="branch" value="feature/a+b"`, `name="before" value="42"`, "Latest on feature/a+b", "2 skipped", "1 unknown", "Newest reports"} {
+		if !strings.Contains(html.UnescapeString(b.String()), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+}

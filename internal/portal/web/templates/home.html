@@ -33,6 +33,8 @@
       <strong>{{.Latest.Summary.Total}} <small>tests</small></strong>
       <span class="passed">{{.Latest.Summary.Passed}} passed</span>
       <span class="failures">{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
+      {{if .Latest.Summary.Skipped}}<span>{{.Latest.Summary.Skipped}} skipped</span>{{end}}
+      {{if .Latest.Summary.Unknown}}<span>{{.Latest.Summary.Unknown}} unknown</span>{{end}}
     </div>
     <p class="muted">{{date .Latest.CreatedAt}}</p>
     {{- else}}

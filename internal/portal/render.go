@@ -105,9 +105,11 @@ type projectCard struct {
 
 // page is the data every view renders from; each view uses the fields it needs.
 type page struct {
-	Title  string
-	Error  string
-	Status int
+	ReturnTo      string
+	CurrentBefore int64
+	Title         string
+	Error         string
+	Status        int
 
 	Session      model.Session
 	ReportOrigin string
@@ -144,6 +146,9 @@ func renderView(w io.Writer, view string, data page) error {
 
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, view string, data page) {
 	data.Session = session(r)
+	if view == "login" {
+		data.ReturnTo = loginReturnPath(r.FormValue("next"))
+	}
 	data.ReportOrigin = p.config.ReportBaseURL
 	data.GiteaSetup, data.WoodpeckerSetup, data.GitLabSetup = giteaSetup, woodpeckerSetup, gitlabSetup
 	var b bytes.Buffer

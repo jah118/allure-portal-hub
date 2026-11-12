@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"allure-portal-hub/internal/httpjson"
@@ -320,7 +321,12 @@ func (p *Portal) deleteReportForm(w http.ResponseWriter, r *http.Request, user m
 		p.projectActionFailed(w, r, user, err, "")
 		return
 	}
-	http.Redirect(w, r, "/p/"+slug, http.StatusSeeOther)
+	query := url.Values{}
+	query.Set("branch", r.PostFormValue("branch"))
+	if before, err := strconv.ParseInt(r.PostFormValue("before"), 10, 64); err == nil && before > 0 {
+		query.Set("before", strconv.FormatInt(before, 10))
+	}
+	http.Redirect(w, r, "/p/"+slug+"?"+query.Encode(), http.StatusSeeOther)
 }
 
 func (p *Portal) deleteBranchForm(w http.ResponseWriter, r *http.Request, user model.User) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,18 +68,27 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		return
 	}
 	if len(runs) == store.RunsPageSize {
-		next = runs[len(runs)-1].Sequence
+		cursor := runs[len(runs)-1].Sequence
+		more, err := p.store.HasOlderRuns(ctx, project.Slug, branch, cursor)
+		if err != nil {
+			p.deny(w, r, http.StatusInternalServerError, "cannot list reports")
+			return
+		}
+		if more {
+			next = cursor
+		}
 	}
 	p.render(w, r, "project", page{
-		Title:        project.Name,
-		Project:      project,
-		Runs:         runs,
-		Branch:       branch,
-		Branches:     branches,
-		Before:       next,
-		LatestError:  latestError,
-		ProjectLinks: links,
-		Status:       status,
+		Title:         project.Name,
+		Project:       project,
+		Runs:          runs,
+		Branch:        branch,
+		Branches:      branches,
+		Before:        next,
+		CurrentBefore: before,
+		LatestError:   latestError,
+		ProjectLinks:  links,
+		Status:        status,
 	})
 }
 
@@ -115,7 +125,7 @@ func (p *Portal) latestURL(ctx context.Context, slug, branch string) (string, er
 func signedIn(w http.ResponseWriter, r *http.Request) (model.User, bool) {
 	user := session(r).User
 	if user.ID == "" {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 	}
 	return user, user.ID != ""
 }

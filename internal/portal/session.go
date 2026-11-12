@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"allure-portal-hub/internal/auth"
@@ -61,7 +63,7 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 	}
 	httplog.Add(r, "user", u.Username, "event", "sign-in")
 	http.SetCookie(w, p.sessionCookie(token, int(p.config.SessionTTL.Seconds())))
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, loginReturnPath(r.PostFormValue("next")), http.StatusSeeOther)
 }
 
 func (p *Portal) logout(w http.ResponseWriter, r *http.Request) {
@@ -103,4 +105,16 @@ func (p *Portal) getSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]any{"user": s.User, "csrf": s.CSRF})
+}
+
+// Only allow local management destinations after authentication.
+func loginReturnPath(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(raw, "\\\r\n") {
+		return "/admin"
+	}
+	if u.Path != "/admin" && !strings.HasPrefix(u.Path, "/admin/") {
+		return "/admin"
+	}
+	return u.RequestURI()
 }

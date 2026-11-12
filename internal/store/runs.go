@@ -182,3 +182,10 @@ func (s *Store) Summary(ctx context.Context, id string, v model.Summary, m model
 		`UPDATE reports SET summary=?,metadata=?,updated_at=? WHERE id=?`,
 		string(summary), string(meta), time.Now().Unix(), id))
 }
+
+// HasOlderRuns checks whether a history page has a successor.
+func (s *Store) HasOlderRuns(ctx context.Context, slug, branch string, before int64) (bool, error) {
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM reports WHERE project_slug=? AND (?='' OR branch=?) AND sequence<?)`, slug, branch, branch, before).Scan(&exists)
+	return exists, err
+}

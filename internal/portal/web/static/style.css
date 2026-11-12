@@ -593,3 +593,26 @@ dialog {
 dialog::backdrop {
   background: #151a2e80;
 }
+
+/* Keep valid project identifiers inside narrow cards and headings. */
+.grid > *,
+.heading > *,
+.card-footer > * {
+  min-width: 0;
+}
+h1,
+.card h2,
+.card .mono,
+.eyebrow,
+.project-switcher summary {
+  overflow-wrap: anywhere;
+}
+.card-footer {
+  flex-wrap: wrap;
+}
+
+.actions .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
