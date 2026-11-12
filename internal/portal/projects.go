@@ -53,11 +53,22 @@ func (p *Portal) listReports(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	runs, err := p.store.Runs(r.Context(), project.Slug, r.URL.Query().Get("branch"), before)
+	query := r.URL.Query()
+	before, _ := strconv.ParseInt(query.Get("before"), 10, 64)
+	runs, err := p.store.Runs(r.Context(), project.Slug, query.Get("branch"), before)
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
 		return
+	}
+	next, err := p.nextPage(r.Context(), project.Slug, query.Get("branch"), runs)
+	if err != nil {
+		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
+		return
+	}
+	if next != 0 {
+		// Clients follow the link instead of guessing from the page size.
+		query.Set("before", strconv.FormatInt(next, 10))
+		w.Header().Set("Link", "<"+r.URL.Path+"?"+query.Encode()+`>; rel="next"`)
 	}
 	httpjson.Write(w, http.StatusOK, runs)
 }
