@@ -95,8 +95,8 @@ func (p *Portal) activeProject(ctx context.Context, user model.User, slug string
 }
 
 // saveProject validates and stores submitted settings. Only administrators choose owners; a new
-// project belongs to its creator and an existing one keeps its slug. The returned project is the
-// normalized submission, also on failure, so forms can show it again.
+// project belongs to its creator and an existing one keeps its slug. On failure the returned project
+// is the normalized submission, so forms can show it again.
 func (p *Portal) saveProject(ctx context.Context, user model.User, current, submitted model.Project, create bool) (model.Project, error) {
 	project := submitted
 	owner := current.OwnerID
@@ -132,7 +132,8 @@ func (p *Portal) saveProject(ctx context.Context, user model.User, current, subm
 	if err := p.store.SaveProject(ctx, project, create); err != nil {
 		return project, fail(http.StatusConflict, "cannot save project")
 	}
-	return project, nil
+	// Answer with the stored row: it has the server's fields and none of the caller's read-only ones.
+	return p.store.Project(ctx, project.Slug)
 }
 
 // removeProject revokes the project's tokens and hides it; reconciliation deletes its reports.
