@@ -11,25 +11,26 @@ import (
 	"os"
 	"strings"
 
+	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/httpjson"
 	"allure-portal-hub/internal/publication"
 )
 
 func (g *Gateway) uploadAsset(w http.ResponseWriter, r *http.Request, p publisher) {
-	g.upload(w, r, p, "")
+	g.upload(w, r, p, false)
 }
 
 func (g *Gateway) uploadReportFile(w http.ResponseWriter, r *http.Request, p publisher) {
-	run, ok := g.ownDraft(w, r, p)
-	if !ok {
-		return
-	}
-	g.upload(w, r, p, run.ID)
+	g.upload(w, r, p, true)
 }
 
-// upload stages one file and forwards it to Storage. An empty id is a shared asset, whose content
-// may never change once uploaded.
-func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, id string) {
+// unlocked is the publish lock of the upload endpoints, which take the shared lock themselves
+// once the body has arrived.
+func unlocked() func() { return func() {} }
+
+// upload stages one file and forwards it to Storage. A file that is not part of a draft is a
+// shared asset, whose content may never change once uploaded.
+func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, draft bool) {
 	paths := r.URL.Query()["path"]
 	if len(paths) != 1 || !validPath(paths[0]) {
 		httpjson.Error(w, http.StatusBadRequest, "one safe relative path is required")
@@ -43,6 +44,12 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, id
 	if r.ContentLength > g.config.MaxUploadBytes {
 		httpjson.Error(w, http.StatusRequestEntityTooLarge, "file exceeds MAX_UPLOAD_BYTES")
 		return
+	}
+	if draft {
+		// Refuse before reading the body; the check is repeated under the lock below.
+		if _, ok := g.ownDraft(w, r, p); !ok {
+			return
+		}
 	}
 	// Spool to disk to verify the full body and shared-asset digest before any upstream write.
 	f, err := os.CreateTemp(g.config.DataDir, "upload-*")
@@ -63,6 +70,22 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, id
 		return
 	}
 	ctx := r.Context()
+	// The body arrived without the publishing lock, so a slow client cannot stall completion,
+	// deletion or management. Check again under the lock: the token may have been revoked or the
+	// draft completed meanwhile.
+	defer g.publication.Shared()()
+	if _, err = g.store.TokenProject(ctx, auth.Hash(p.token)); err != nil {
+		httpjson.Error(w, http.StatusUnauthorized, "invalid or revoked project token")
+		return
+	}
+	id := ""
+	if draft {
+		run, ok := g.ownDraft(w, r, p)
+		if !ok {
+			return
+		}
+		id = run.ID
+	}
 	if id == "" {
 		if err = g.store.ReserveAsset(ctx, file, fmt.Sprintf("%x", digest.Sum(nil))); err != nil {
 			httpjson.Error(w, http.StatusConflict, "shared asset already has different content")

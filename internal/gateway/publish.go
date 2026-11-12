@@ -32,7 +32,7 @@ type publisher struct {
 type publishHandler func(w http.ResponseWriter, r *http.Request, p publisher)
 
 // publish registers a CI endpoint that holds the publishing lock (lock returns its release) and
-// requires a valid project token.
+// requires a valid project token. Uploads pass unlocked and lock after staging their body.
 func (g *Gateway) publish(mux *http.ServeMux, pattern string, lock func() func(), handle publishHandler) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		defer lock()()
