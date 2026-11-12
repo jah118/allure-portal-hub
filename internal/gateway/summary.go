@@ -50,12 +50,19 @@ func (g *Gateway) readSummary(ctx context.Context, id string, r io.Reader) {
 	if stats.Total < 0 || stats.Total > maxSummaryTests {
 		return
 	}
+	// CI metadata the publisher already sent wins; the summary only fills what is missing.
+	run, err := g.store.Run(ctx, id)
+	if err != nil {
+		slog.Error("record summary", "error", err)
+		return
+	}
+	sent := run.Metadata
 	m := model.Metadata{
-		CommitSHA:    cmp.Or(s.CI.CommitSHA, s.CommitSHA),
-		BuildURL:     cmp.Or(s.CI.PipelineRunURL, s.BuildURL, s.CI.JobRunURL),
-		PRURL:        cmp.Or(s.CI.PullRequest.URL, s.PRURL),
-		PRNumber:     s.CI.PullRequest.ID,
-		TargetBranch: s.CI.TargetBranch,
+		CommitSHA:    cmp.Or(sent.CommitSHA, s.CI.CommitSHA, s.CommitSHA),
+		BuildURL:     cmp.Or(sent.BuildURL, s.CI.PipelineRunURL, s.BuildURL, s.CI.JobRunURL),
+		PRURL:        cmp.Or(sent.PRURL, s.CI.PullRequest.URL, s.PRURL),
+		PRNumber:     cmp.Or(sent.PRNumber, s.CI.PullRequest.ID),
+		TargetBranch: cmp.Or(sent.TargetBranch, s.CI.TargetBranch),
 	}
 	if model.ValidateURL(m.BuildURL) != nil {
 		m.BuildURL = ""
