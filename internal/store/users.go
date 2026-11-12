@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/model"
@@ -28,7 +29,8 @@ func (s *Store) Users(ctx context.Context) ([]model.User, error) {
 	return collect(ctx, s.DB, scanUser, `SELECT `+userCols+` FROM users ORDER BY username`)
 }
 
-// SaveUser creates or updates u. An update keeps the last enabled administrator, and it ends the
+// SaveUser creates or updates u. An update keeps the last enabled administrator (ErrConflict), fails
+// with ErrNotFound for an unknown ID, and ends the
 // user's sessions when the password, role or enabled flag changes.
 func (s *Store) SaveUser(ctx context.Context, u model.User, create bool) error {
 	if !model.ValidUsername(u.Username) || (u.Role != model.RoleAdmin && u.Role != model.RoleDeveloper) {
@@ -56,7 +58,7 @@ func (s *Store) SaveUser(ctx context.Context, u model.User, create bool) error {
 			return err
 		}
 		if n <= 1 {
-			return errors.New("the last administrator must remain enabled")
+			return fmt.Errorf("%w: the last administrator must remain enabled", ErrConflict)
 		}
 	}
 	_, err = tx.ExecContext(ctx,
