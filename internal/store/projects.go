@@ -57,7 +57,7 @@ func (s *Store) SaveProject(ctx context.Context, p model.Project, create bool) e
 // AdoptProject makes ownerID the owner of an unclaimed project and clears its mark.
 func (s *Store) AdoptProject(ctx context.Context, slug, ownerID string) error {
 	return changed(s.DB.ExecContext(ctx,
-		`UPDATE projects SET owner_id=?,anonymous=0 WHERE slug=? AND deleting=0`, ownerID, slug))
+		`UPDATE projects SET owner_id=?,anonymous=0 WHERE slug=? AND deleting=0 AND anonymous=1`, ownerID, slug))
 }
 
 // MarkProjectDeleting hides the project and revokes its tokens; reconciliation removes its reports.

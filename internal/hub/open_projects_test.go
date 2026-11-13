@@ -126,6 +126,12 @@ func TestAnonymousProjectCreation(t *testing.T) {
 	if project.Anonymous || project.OwnerID != second.ID {
 		t.Fatalf("adoption did not claim the project: %+v", project)
 	}
+	if w := form(portal, "/admin/projects/open/adopt", "second", "csrf=csrf"); w.Code != 409 {
+		t.Fatalf("claimed project adopted again: %d", w.Code)
+	}
+	if w := form(portal, "/admin/projects/one/adopt", "second", "csrf=csrf"); w.Code != 409 {
+		t.Fatalf("owned project taken over through adoption: %d", w.Code)
+	}
 	if w := request(portal, "GET", "/p/open", "", nil); !strings.Contains(w.Body.String(), "Owned by second") {
 		t.Fatal("adopted project still shown as unclaimed")
 	}

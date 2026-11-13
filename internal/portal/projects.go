@@ -335,6 +335,10 @@ func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
 // settings does the same while keeping the chosen owner.
 func (p *Portal) adoptProjectForm(w http.ResponseWriter, r *http.Request, user model.User) {
 	project, err := p.activeProject(r.Context(), user, r.PathValue("slug"))
+	if err == nil && !project.Anonymous {
+		// Adoption never moves a project that already has a chosen owner.
+		err = fail(http.StatusConflict, "project is already claimed")
+	}
 	if err == nil {
 		if err = p.store.AdoptProject(r.Context(), project.Slug, user.ID); err != nil {
 			err = fail(http.StatusInternalServerError, "cannot adopt project")
