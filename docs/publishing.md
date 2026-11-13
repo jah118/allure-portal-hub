@@ -167,6 +167,29 @@ For Node instead of Docker, keep the same exported variables and run the helper 
 Schedule publishing after failed tests too, and preserve the test command's failure status.
 The adapter shows a cosmetic Drone icon in Allure; it does not require a Drone server.
 
+## Open instances
+
+By default every project is created by a signed-in user. Two settings, both off by default, remove that step
+on a **trusted network**. Set them in `.env` and apply with `docker compose up -d`.
+
+| Setting                     | What it allows                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `ANONYMOUS_PROJECTS=true`   | Anyone can create a project from the portal home page and gets one token          |
+| `AUTO_CREATE_PROJECTS=true` | A shared token publishes to any project and creates a project for a new repository |
+
+Projects created either way belong to the first administrator. Editing, more or replacement tokens, and deletion
+still need an administrator or an assigned owner.
+
+**Anonymous creation.** The token is shown once after the project is created. The whole instance accepts five
+new open projects per minute. Anyone who can reach the portal can claim a slug, so do not enable this on the
+public internet.
+
+**Shared token.** An administrator creates, replaces, or revokes it under **Administration → Shared CI token**.
+Use it as `ALLURE_TOKEN` like a project token. The project comes from the repository name the publisher sends:
+`team/app` publishes to `team-app`, created on first use with `main` as its main branch.
+The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
+pipelines you trust. Two repositories whose names differ only in punctuation share one project.
+
 ## Branch links
 
 **View branch ↗** opens the branch on your forge; **Filter reports** shows its reports in the portal.

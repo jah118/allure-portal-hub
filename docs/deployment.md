@@ -63,11 +63,14 @@ Apply changes with `docker compose up -d`; `docker compose restart` does not rel
 | `DRAFT_TTL`                                   | `24h` before cleaning up inactive unfinished reports                              |
 | `SHUTDOWN_TIMEOUT`                            | `20s` for HTTP shutdown                                                           |
 | `SESSION_TTL`                                 | `12h`; applies to new sign-ins                                                    |
+| `ANONYMOUS_PROJECTS`                          | `false`; `true` lets anyone create a project and receive one token                |
+| `AUTO_CREATE_PROJECTS`                        | `false`; `true` enables a shared token that creates projects on first publish     |
 | `REPORT_RETENTION_MAX_REPORTS_PER_BRANCH`     | `100` completed reports per branch; separate from the 10-point history default    |
 
 Durations must be positive; `SESSION_TTL` needs whole seconds.
 Require `RECONCILE_ITEM_TIMEOUT <= RECONCILE_TIMEOUT < RECONCILE_INTERVAL`.
 Blank optional portal values use application defaults.
+The two open modes are for trusted networks; see [open instances](publishing.md#open-instances).
 
 For the binary, `DATA_DIR` defaults to `data`, `STORAGE_URL` to `http://localhost:3000`,
 and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its volume and service mappings.
