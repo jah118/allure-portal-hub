@@ -14,12 +14,18 @@
   <article class="card" {{if .Project.Deleting}}data-deleting="{{.Project.Slug}}"{{end}}>
     <h2>{{.Project.Name}}</h2>
     <p class="mono muted">{{.Project.Slug}}</p>
-    <p>{{.Project.RunCount}} reports · {{.Project.OwnerName}}</p>
+    <p>{{.Project.RunCount}} reports · {{if .Project.Anonymous}}Unclaimed · details may be missing{{else}}{{.Project.OwnerName}}{{end}}</p>
     <div class="card-footer">
       {{- if .Project.Deleting}}
       <span role="status">Deleting… This may take a minute; updates automatically.</span>
       {{- else}}
       <a href="/admin/projects/{{.Project.Slug}}">Manage →</a><a href="/p/{{.Project.Slug}}">Reports ↗</a>
+      {{- if .Project.Anonymous}}
+      <form method="post" action="/admin/projects/{{.Project.Slug}}/adopt">
+        <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+        <button class="quiet">Adopt</button>
+      </form>
+      {{- end}}
       {{- end}}
     </div>
   </article>

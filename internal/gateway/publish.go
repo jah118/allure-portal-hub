@@ -64,7 +64,8 @@ func (g *Gateway) sharedProject(w http.ResponseWriter, r *http.Request, repo str
 	project, err := g.store.Project(ctx, slug)
 	if errors.Is(err, store.ErrNotFound) {
 		project = model.NewProject()
-		project.Slug, project.Name = slug, strings.TrimSpace(repo)
+		// Nobody has filled in its details yet, so it is unclaimed like a project created by a visitor.
+		project.Slug, project.Name, project.Anonymous = slug, strings.TrimSpace(repo), true
 		if len(project.Name) > 200 {
 			project.Name = slug
 		}
@@ -90,11 +91,6 @@ func (g *Gateway) sharedProject(w http.ResponseWriter, r *http.Request, repo str
 	}
 	if !project.Enabled || project.Deleting {
 		httpjson.Error(w, http.StatusForbidden, "project does not accept publications")
-		return project, false
-	}
-	// Its anonymous creator holds a token, so trusted CI must not land there by slug alone.
-	if project.Anonymous {
-		httpjson.Error(w, http.StatusConflict, "project was created without an account; an administrator must save its settings before the shared token can publish to it")
 		return project, false
 	}
 	httplog.Add(r, "project", slug)
@@ -138,7 +134,7 @@ func (g *Gateway) ownRun(w http.ResponseWriter, r *http.Request, p publisher) (m
 	if err == nil && p.shared {
 		// The shared token reaches any report whose project still accepts publications.
 		project, projectErr := g.store.Project(r.Context(), run.ProjectSlug)
-		if projectErr != nil || !project.Enabled || project.Deleting || project.Anonymous {
+		if projectErr != nil || !project.Enabled || project.Deleting {
 			err = store.ErrNotFound
 		}
 	} else if err == nil && run.ProjectSlug != p.project.Slug {

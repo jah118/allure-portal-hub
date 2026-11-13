@@ -331,6 +331,22 @@ func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
 	p.render(w, r, "token", page{Title: "Copy CI token", Project: project, Token: secret})
 }
 
+// adoptProjectForm claims an unclaimed project for the signed-in manager in one step; saving its
+// settings does the same while keeping the chosen owner.
+func (p *Portal) adoptProjectForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	project, err := p.activeProject(r.Context(), user, r.PathValue("slug"))
+	if err == nil {
+		if err = p.store.AdoptProject(r.Context(), project.Slug, user.ID); err != nil {
+			err = fail(http.StatusInternalServerError, "cannot adopt project")
+		}
+	}
+	if err != nil {
+		p.formFailed(w, r, err, "", page{})
+		return
+	}
+	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)
+}
+
 func (p *Portal) updateProjectForm(w http.ResponseWriter, r *http.Request, user model.User) {
 	current, err := p.managedProject(r.Context(), user, r.PathValue("slug"))
 	if err != nil {

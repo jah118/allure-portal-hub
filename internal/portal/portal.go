@@ -72,6 +72,7 @@ func (p *Portal) Handler() http.Handler {
 	// HTML form posts. Each redirects on success or re-renders its page with the error.
 	mux.HandleFunc("POST /admin/projects", p.manage(p.createProjectForm))
 	mux.HandleFunc("POST /admin/projects/{slug}", p.manage(p.updateProjectForm))
+	mux.HandleFunc("POST /admin/projects/{slug}/adopt", p.manage(p.adoptProjectForm))
 	mux.HandleFunc("POST /admin/projects/{slug}/delete", p.manage(p.deleteProjectForm))
 	mux.HandleFunc("POST /admin/projects/{slug}/tokens", p.manage(p.createTokenForm))
 	mux.HandleFunc("POST /admin/projects/{slug}/tokens/{id}/rotate", p.manage(p.rotateTokenForm))

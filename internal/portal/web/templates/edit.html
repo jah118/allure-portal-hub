@@ -8,6 +8,19 @@
 <div class="eyebrow">PROJECT SETTINGS</div>
 <h1>{{if .CreateProject}}Create a project{{else}}{{.Project.Name}}{{end}}</h1>
 
+{{- if and .Project.Anonymous (not .CreateProject)}}
+<section class="panel" data-unclaimed>
+  <h2>Unclaimed project</h2>
+  <p>Created without an account, so details such as the repository URL may be missing and whoever created it may
+    hold a publishing token. Adopt it to become its owner, or fill in and save the settings below. Check the CI
+    credentials either way.</p>
+  <form method="post" action="/admin/projects/{{.Project.Slug}}/adopt">
+    <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+    <button>Adopt project</button>
+  </form>
+</section>
+{{- end}}
+
 <div class="columns">
   <section>
     <form class="panel stack" method="post" action="{{if $open}}/projects{{else}}/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}{{end}}">
@@ -40,10 +53,6 @@
       <p class="muted">You get one publishing token, shown once after creation. Ask an administrator for later changes or a replacement token.</p>
       {{- else}}
       <label class="check"><input name="enabled" type="checkbox" {{if .Project.Enabled}}checked{{end}}> Accept CI publications</label>
-      {{- end}}
-      {{- if and .Project.Anonymous (not .CreateProject)}}
-      <p class="muted">Created without an account; its creator holds a publishing token. The shared CI token cannot
-        publish here until you save these settings. Review the credentials below first.</p>
       {{- end}}
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>
     </form>

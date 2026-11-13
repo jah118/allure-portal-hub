@@ -190,9 +190,13 @@ Use it as `ALLURE_TOKEN` like a project token. The project comes from the reposi
 The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
 pipelines you trust. Two repositories whose names differ only in punctuation share one project.
 
-**Both together.** The shared token refuses a project that was created without an account, because its creator
-still holds a token for it. An administrator adopts the project by saving its settings; revoke unknown
-credentials on that page first.
+**Unclaimed projects.** A project created either way is marked unclaimed: its page says it was created without an
+account and that details such as the repository URL may be missing. It publishes normally, including with the
+shared token. An administrator claims it with **Adopt** on the Administration page or in its settings, which
+makes them the owner; saving the settings also clears the mark.
+
+With both modes on, a visitor can create the project a repository maps to and keep its token, so trusted CI
+later publishes next to them. Check the CI credentials when adopting, and revoke any you do not recognise.
 
 ## Branch links
 

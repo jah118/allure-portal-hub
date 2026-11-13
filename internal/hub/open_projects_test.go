@@ -40,7 +40,7 @@ func form(h http.Handler, path, sessionToken, body string, headers ...string) *h
 }
 
 func TestAnonymousProjectCreation(t *testing.T) {
-	h, _, _ := testHub(t)
+	h, _, developer := testHub(t)
 	ctx := context.Background()
 	admin := addAdmin(t, h)
 	portal := h.Portal()
@@ -86,32 +86,48 @@ func TestAnonymousProjectCreation(t *testing.T) {
 		t.Fatalf("anonymous token creation: %d", w.Code)
 	}
 
-	// The shared token stays out of a project whose anonymous creator holds a token, until an
-	// administrator adopts it by saving its settings.
+	// The project is shown as unclaimed and still accepts the shared token.
+	if w := request(portal, "GET", "/p/open", "", nil); !strings.Contains(w.Body.String(), "Created without an account") {
+		t.Fatal("project page does not say the project is unclaimed")
+	}
 	h.Config.AutoCreateProjects = true
 	shared := "shared-secret"
 	if err := h.Store.SetSetting(ctx, "shared_token", auth.Hash(shared)); err != nil {
 		t.Fatal(err)
 	}
-	reports := h.Reports()
-	create(t, h, token, "uuid-anon")
-	publish := func() int {
-		return request(reports, "POST", "/api/reports", shared, []byte(`{"reportUuid":"uuid-ci","repo":"Open","branch":"main"}`)).Code
+	if w := request(h.Reports(), "POST", "/api/reports", shared, []byte(`{"reportUuid":"uuid-ci","repo":"Open","branch":"main"}`)); w.Code != 200 {
+		t.Fatalf("shared token rejected by an unclaimed project: %d", w.Code)
 	}
-	if code := publish(); code != 409 {
-		t.Fatalf("shared token published to a squatted slug: %d", code)
-	}
-	if w := request(reports, "PUT", "/api/reports/uuid-anon/files?path=index.html", shared, []byte("x")); w.Code != 404 {
-		t.Fatalf("shared token reached an anonymous project's draft: %d", w.Code)
-	}
-	if err := h.Store.AddSession(ctx, auth.Hash("admin"), admin.ID, "csrf", time.Now().Add(time.Hour)); err != nil {
+
+	// Only a manager adopts it, in one step, and becomes its owner.
+	second := model.User{ID: model.ID(), Username: "second", PasswordHash: "hash", Role: model.RoleAdmin, Enabled: true}
+	if err := h.Store.SaveUser(ctx, second, true); err != nil {
 		t.Fatal(err)
 	}
-	if w := form(portal, "/admin/projects/open", "admin", "csrf=csrf&name=Open&defaultBranch=main&enabled=on"); w.Code != 303 {
+	for name, id := range map[string]string{"second": second.ID, "developer": developer.ID} {
+		if err := h.Store.AddSession(ctx, auth.Hash(name), id, "csrf", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := form(portal, "/admin/projects/open/adopt", "developer", "csrf=csrf"); w.Code != 403 {
+		t.Fatalf("developer adopted an unclaimed project: %d", w.Code)
+	}
+	r := httptest.NewRequest("GET", "/admin/projects/open", nil)
+	r.AddCookie(&http.Cookie{Name: "allure-portal-hub_session", Value: "second"})
+	w = httptest.NewRecorder()
+	portal.ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `action="/admin/projects/open/adopt"`) {
+		t.Fatal("settings page does not offer adoption")
+	}
+	if w := form(portal, "/admin/projects/open/adopt", "second", "csrf=csrf"); w.Code != 303 {
 		t.Fatalf("adopt: %d %s", w.Code, w.Body)
 	}
-	if code := publish(); code != 200 {
-		t.Fatalf("shared token rejected after adoption: %d", code)
+	project, _ = h.Store.Project(ctx, "open")
+	if project.Anonymous || project.OwnerID != second.ID {
+		t.Fatalf("adoption did not claim the project: %+v", project)
+	}
+	if w := request(portal, "GET", "/p/open", "", nil); !strings.Contains(w.Body.String(), "Owned by second") {
+		t.Fatal("adopted project still shown as unclaimed")
 	}
 }
 
@@ -145,7 +161,7 @@ func TestSharedTokenCreatesProjects(t *testing.T) {
 		t.Fatalf("auto-create: %d", code)
 	}
 	project, err := h.Store.Project(ctx, "team-new-app")
-	if err != nil || project.OwnerID != admin.ID || project.Name != "Team/New App" || f.repo["uuid-new"] != "team-new-app" {
+	if err != nil || project.OwnerID != admin.ID || project.Name != "Team/New App" || !project.Anonymous || f.repo["uuid-new"] != "team-new-app" {
 		t.Fatalf("project not created for the repository: %+v %v", project, err)
 	}
 	if w := request(reports, "PUT", "/api/reports/uuid-new/files?path=index.html", shared, []byte("report")); w.Code != 200 {

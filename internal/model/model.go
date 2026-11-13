@@ -98,8 +98,8 @@ type Project struct {
 	OwnerName         string `json:"ownerName"`
 	Enabled           bool   `json:"enabled"`
 	Deleting          bool   `json:"deleting"`
-	// Anonymous marks a project created without an account, whose creator holds a token. The shared
-	// token stays out of it until a signed-in manager saves its settings.
+	// Anonymous marks an unclaimed project: created by a visitor or by the shared token, so its
+	// details may be missing and nobody has reviewed its tokens. Adopting or saving it clears the mark.
 	Anonymous bool  `json:"-"`
 	CreatedAt int64 `json:"createdAt"`
 	RunCount  int   `json:"runCount"`
