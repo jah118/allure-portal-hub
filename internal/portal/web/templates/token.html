@@ -5,6 +5,11 @@
   <p>Copy this token now. Store it as <code>ALLURE_TOKEN</code> in your CI secrets.</p>
   <label>Token<textarea rows="7" readonly spellcheck="false">{{.Token}}</textarea></label>
   <p class="muted">The credential grants publishing access to {{.Project.Slug}}. It cannot be retrieved again.</p>
+  {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/{{.Project.Slug}}">Back to project settings</a>
+  {{- else}}
+  <p class="muted">Ask an administrator for a replacement token or changes to the project.</p>
+  <a class="button" href="/p/{{.Project.Slug}}">Open project</a>
+  {{- end}}
 </section>
 {{end}}

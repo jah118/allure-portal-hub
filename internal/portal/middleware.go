@@ -54,7 +54,8 @@ func (p *Portal) middleware(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, httpjson.MaxBody)
-		if r.URL.Path == "/login" {
+		// Open project creation has no session to protect; it is still same-origin and size-limited.
+		if r.URL.Path == "/login" || (r.URL.Path == "/projects" && p.config.AnonymousProjects) {
 			next.ServeHTTP(w, r)
 			return
 		}

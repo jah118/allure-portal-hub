@@ -29,6 +29,12 @@ func (s *Store) Users(ctx context.Context) ([]model.User, error) {
 	return collect(ctx, s.DB, scanUser, `SELECT `+userCols+` FROM users ORDER BY username`)
 }
 
+// FirstAdmin returns the oldest enabled administrator, who owns projects created without an account.
+func (s *Store) FirstAdmin(ctx context.Context) (model.User, error) {
+	return scanUser(s.DB.QueryRowContext(ctx,
+		`SELECT `+userCols+` FROM users WHERE role='admin' AND enabled=1 ORDER BY rowid LIMIT 1`))
+}
+
 // SaveUser creates or updates u. An update keeps the last enabled administrator (ErrConflict), fails
 // with ErrNotFound for an unknown ID, and ends the
 // user's sessions when the password, role or enabled flag changes.

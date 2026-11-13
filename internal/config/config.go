@@ -33,7 +33,9 @@ type Config struct {
 	DraftTTL              time.Duration `env:"DRAFT_TTL"`
 	ShutdownTimeout       time.Duration `env:"SHUTDOWN_TIMEOUT"`
 	SessionTTL            time.Duration `env:"SESSION_TTL"`
-	SecureCookies         bool          `env:"-"`
+	// AnonymousProjects lets visitors without an account create a project and receive one token.
+	AnonymousProjects bool `env:"ANONYMOUS_PROJECTS"`
+	SecureCookies     bool `env:"-"`
 }
 
 // Defaults returns startup defaults without reading the environment or requiring secrets.

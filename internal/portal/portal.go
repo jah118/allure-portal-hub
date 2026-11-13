@@ -63,6 +63,8 @@ func (p *Portal) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", p.logout)
 	mux.HandleFunc("GET /p/{slug}", p.projectPage)
 	mux.HandleFunc("GET /p/{slug}/latest", p.latestPage)
+	mux.HandleFunc("GET /projects/new", p.openProjectPage)
+	mux.HandleFunc("POST /projects", p.createOpenProjectForm)
 	mux.HandleFunc("GET /admin", p.adminPage)
 	mux.HandleFunc("GET /admin/projects/new", p.newProjectPage)
 	mux.HandleFunc("GET /admin/projects/{slug}", p.editProjectPage)

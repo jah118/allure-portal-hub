@@ -113,6 +113,8 @@ type page struct {
 
 	Session      model.Session
 	ReportOrigin string
+	// AnonymousProjects is the opt-in open mode, from configuration.
+	AnonymousProjects bool
 
 	// home and admin
 	Query      string
@@ -150,6 +152,7 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, view string, dat
 		data.ReturnTo = loginReturnPath(r.FormValue("next"))
 	}
 	data.ReportOrigin = p.config.ReportBaseURL
+	data.AnonymousProjects = p.config.AnonymousProjects
 	data.GiteaSetup, data.WoodpeckerSetup, data.GitLabSetup = giteaSetup, woodpeckerSetup, gitlabSetup
 	var b bytes.Buffer
 	if err := renderView(&b, view, data); err != nil {
