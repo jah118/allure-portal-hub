@@ -78,6 +78,8 @@ func (p *Portal) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/projects/{slug}/tokens/{id}/revoke", p.manage(p.revokeTokenForm))
 	mux.HandleFunc("POST /admin/projects/{slug}/reports/{id}/delete", p.manage(p.deleteReportForm))
 	mux.HandleFunc("POST /admin/projects/{slug}/branches/delete", p.manage(p.deleteBranchForm))
+	mux.HandleFunc("POST /admin/shared-token", p.manage(p.sharedTokenForm))
+	mux.HandleFunc("POST /admin/shared-token/revoke", p.manage(p.revokeSharedTokenForm))
 	mux.HandleFunc("POST /admin/users", p.manage(p.createUserForm))
 	mux.HandleFunc("POST /admin/users/{id}", p.manage(p.updateUserForm))
 

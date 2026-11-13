@@ -46,6 +46,18 @@ func ValidID(s string) bool {
 
 func ValidUsername(s string) bool { return usernamePattern.MatchString(s) }
 
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// SlugFrom derives a project slug from a CI repository name such as "team/app"; "" means none fits.
+// shortcut: different names can share a slug ("a/b-c" and "a-b/c"), store the repository name if that ever collides.
+func SlugFrom(repo string) string {
+	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(repo), "-"), "-")
+	if len(s) > 63 {
+		s = strings.TrimRight(s[:63], "-")
+	}
+	return s
+}
+
 func ValidBranch(s string) bool {
 	return s != "" && strings.TrimSpace(s) == s && len(s) <= 255 && !strings.ContainsAny(s, "\x00\r\n")
 }

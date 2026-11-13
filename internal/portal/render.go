@@ -113,8 +113,11 @@ type page struct {
 
 	Session      model.Session
 	ReportOrigin string
-	// AnonymousProjects is the opt-in open mode, from configuration.
-	AnonymousProjects bool
+	// Opt-in open modes, from configuration.
+	AnonymousProjects  bool
+	AutoCreateProjects bool
+	// SharedToken reports whether a shared publishing token is active (admin page).
+	SharedToken bool
 
 	// home and admin
 	Query      string
@@ -152,7 +155,7 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, view string, dat
 		data.ReturnTo = loginReturnPath(r.FormValue("next"))
 	}
 	data.ReportOrigin = p.config.ReportBaseURL
-	data.AnonymousProjects = p.config.AnonymousProjects
+	data.AnonymousProjects, data.AutoCreateProjects = p.config.AnonymousProjects, p.config.AutoCreateProjects
 	data.GiteaSetup, data.WoodpeckerSetup, data.GitLabSetup = giteaSetup, woodpeckerSetup, gitlabSetup
 	var b bytes.Buffer
 	if err := renderView(&b, view, data); err != nil {

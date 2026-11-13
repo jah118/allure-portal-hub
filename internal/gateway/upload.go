@@ -11,7 +11,6 @@ import (
 	"os"
 	"strings"
 
-	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/httpjson"
 	"allure-portal-hub/internal/publication"
 )
@@ -74,7 +73,7 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, dr
 	// deletion or management. Check again under the lock: the token may have been revoked or the
 	// draft completed meanwhile.
 	defer g.publication.Shared()()
-	if _, err = g.store.TokenProject(ctx, auth.Hash(p.token)); err != nil {
+	if _, err = g.authorize(ctx, p.token); err != nil {
 		httpjson.Error(w, http.StatusUnauthorized, "invalid or revoked project token")
 		return
 	}

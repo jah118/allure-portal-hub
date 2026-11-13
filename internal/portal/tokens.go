@@ -9,6 +9,7 @@ import (
 	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/httpjson"
 	"allure-portal-hub/internal/model"
+	"allure-portal-hub/internal/store"
 )
 
 const maxTokenNameBytes = 100
@@ -136,6 +137,48 @@ func (p *Portal) rotateTokenForm(w http.ResponseWriter, r *http.Request, user mo
 		return
 	}
 	p.render(w, r, "token", page{Title: "Copy CI token", Project: project, Token: secret})
+}
+
+// Shared token (AUTO_CREATE_PROJECTS): one secret that publishes to every project. Only its hash is
+// kept, as a setting, so issuing a new one replaces the old.
+
+func (p *Portal) sharedTokenAllowed(w http.ResponseWriter, r *http.Request, user model.User) bool {
+	if !p.config.AutoCreateProjects {
+		p.deny(w, r, http.StatusNotFound, "not found")
+		return false
+	}
+	if !user.IsAdmin() {
+		p.deny(w, r, http.StatusForbidden, "administrator required")
+		return false
+	}
+	return true
+}
+
+func (p *Portal) sharedTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	if !p.sharedTokenAllowed(w, r, user) {
+		return
+	}
+	secret, err := p.storage.MintToken(r.Context())
+	if err != nil {
+		p.formFailed(w, r, storageFailed(err), "", page{})
+		return
+	}
+	if err = p.store.SetSetting(r.Context(), store.SharedTokenKey, auth.Hash(secret)); err != nil {
+		p.deny(w, r, http.StatusInternalServerError, "cannot save token")
+		return
+	}
+	p.render(w, r, "token", page{Title: "Copy shared CI token", Token: secret})
+}
+
+func (p *Portal) revokeSharedTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	if !p.sharedTokenAllowed(w, r, user) {
+		return
+	}
+	if err := p.store.SetSetting(r.Context(), store.SharedTokenKey, ""); err != nil {
+		p.deny(w, r, http.StatusInternalServerError, "cannot revoke token")
+		return
+	}
+	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 func (p *Portal) revokeTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {

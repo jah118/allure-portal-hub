@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -24,9 +26,74 @@ const (
 
 // publisher is the CI caller: the project its token publishes to and the token itself, which is
 // forwarded to Storage unchanged.
+//
+// shared marks the administrators' shared token (AUTO_CREATE_PROJECTS): it has no project of its own
+// and publishes to the project each request names.
 type publisher struct {
 	project model.Project
 	token   string
+	shared  bool
+}
+
+// authorize resolves a bearer token to its project, or to the shared token when that mode is on.
+func (g *Gateway) authorize(ctx context.Context, token string) (publisher, error) {
+	hash := auth.Hash(token)
+	project, err := g.store.TokenProject(ctx, hash)
+	if err == nil {
+		return publisher{project: project, token: token}, nil
+	}
+	if g.config.AutoCreateProjects {
+		// A missing or empty setting means no shared token.
+		shared, _ := g.store.Setting(ctx, store.SharedTokenKey)
+		if shared != "" && subtle.ConstantTimeCompare([]byte(shared), []byte(hash)) == 1 {
+			return publisher{token: token, shared: true}, nil
+		}
+	}
+	return publisher{}, err
+}
+
+// sharedProject resolves the project a shared-token request names by repository, creating it when
+// it does not exist. Like project tokens, the shared token only reaches projects that accept publications.
+func (g *Gateway) sharedProject(w http.ResponseWriter, r *http.Request, repo string) (model.Project, bool) {
+	ctx := r.Context()
+	slug := model.SlugFrom(repo)
+	if slug == "" {
+		httpjson.Error(w, http.StatusBadRequest, "repo is required with the shared token")
+		return model.Project{}, false
+	}
+	project, err := g.store.Project(ctx, slug)
+	if errors.Is(err, store.ErrNotFound) {
+		project = model.NewProject()
+		project.Slug, project.Name = slug, strings.TrimSpace(repo)
+		if len(project.Name) > 200 {
+			project.Name = slug
+		}
+		owner, ownerErr := g.store.FirstAdmin(ctx)
+		if ownerErr != nil {
+			slog.Error("find project owner", "error", ownerErr)
+			httpjson.Error(w, http.StatusInternalServerError, "cannot create project")
+			return project, false
+		}
+		project.OwnerID = owner.ID
+		if err = g.storage.MainBranch(ctx, slug, project.DefaultBranch); err != nil {
+			httpjson.StorageError(w, 0, err)
+			return project, false
+		}
+		if err = g.store.SaveProject(ctx, project, true); err == nil {
+			slog.Info("project created by shared token", "project", slug)
+		}
+	}
+	if err != nil {
+		slog.Error("resolve shared-token project", "error", err)
+		httpjson.Error(w, http.StatusInternalServerError, "cannot resolve project")
+		return project, false
+	}
+	if !project.Enabled || project.Deleting {
+		httpjson.Error(w, http.StatusForbidden, "project does not accept publications")
+		return project, false
+	}
+	httplog.Add(r, "project", slug)
+	return project, true
 }
 
 type publishHandler func(w http.ResponseWriter, r *http.Request, p publisher)
@@ -41,13 +108,17 @@ func (g *Gateway) publish(mux *http.ServeMux, pattern string, lock func() func()
 			httpjson.Error(w, http.StatusUnauthorized, "project token required")
 			return
 		}
-		project, err := g.store.TokenProject(r.Context(), auth.Hash(token))
+		p, err := g.authorize(r.Context(), token)
 		if err != nil {
 			httpjson.Error(w, http.StatusUnauthorized, "invalid or revoked project token")
 			return
 		}
-		httplog.Add(r, "project", project.Slug)
-		handle(w, r, publisher{project: project, token: token})
+		if p.shared {
+			httplog.Add(r, "token", "shared")
+		} else {
+			httplog.Add(r, "project", p.project.Slug)
+		}
+		handle(w, r, p)
 	})
 }
 
@@ -59,7 +130,16 @@ func (g *Gateway) ownRun(w http.ResponseWriter, r *http.Request, p publisher) (m
 		return model.Run{}, false
 	}
 	run, err := g.store.Run(r.Context(), id)
-	if err != nil || run.ProjectSlug != p.project.Slug {
+	if err == nil && p.shared {
+		// The shared token reaches any report whose project still accepts publications.
+		project, projectErr := g.store.Project(r.Context(), run.ProjectSlug)
+		if projectErr != nil || !project.Enabled || project.Deleting {
+			err = store.ErrNotFound
+		}
+	} else if err == nil && run.ProjectSlug != p.project.Slug {
+		err = store.ErrNotFound
+	}
+	if err != nil {
 		httpjson.Error(w, http.StatusNotFound, "report not found")
 		return model.Run{}, false
 	}
@@ -79,7 +159,15 @@ func (g *Gateway) ownDraft(w http.ResponseWriter, r *http.Request, p publisher) 
 // history proxies Allure history for the token's project; CI cannot read other projects.
 func (g *Gateway) history(w http.ResponseWriter, r *http.Request, p publisher) {
 	q := r.URL.Query()
-	q.Set("repo", p.project.Slug)
+	slug := p.project.Slug
+	if p.shared {
+		// A project that does not exist yet simply has no history.
+		if slug = model.SlugFrom(q.Get("repo")); slug == "" {
+			httpjson.Error(w, http.StatusBadRequest, "repo is required with the shared token")
+			return
+		}
+	}
+	q.Set("repo", slug)
 	if b := q.Get("branch"); b != "" && !model.ValidBranch(b) {
 		httpjson.Error(w, http.StatusBadRequest, "invalid branch")
 		return
@@ -109,7 +197,14 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		return
 	}
 	ctx := r.Context()
-	saved, err := g.store.Reserve(ctx, model.Run{ID: in.ID, ProjectSlug: p.project.Slug, Branch: in.Branch, Name: in.Name})
+	project := p.project
+	if p.shared {
+		var ok bool
+		if project, ok = g.sharedProject(w, r, in.Repo); !ok {
+			return
+		}
+	}
+	saved, err := g.store.Reserve(ctx, model.Run{ID: in.ID, ProjectSlug: project.Slug, Branch: in.Branch, Name: in.Name})
 	if errors.Is(err, store.ErrConflict) {
 		httpjson.Error(w, http.StatusConflict, "report UUID is already bound to another project or branch")
 		return
@@ -124,7 +219,7 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		return
 	}
 	// The project slug, not the client's repo field, is the Storage repository.
-	input := map[string]string{"repo": p.project.Slug, "branch": in.Branch, "reportUuid": in.ID, "reportName": in.Name}
+	input := map[string]string{"repo": project.Slug, "branch": in.Branch, "reportUuid": in.ID, "reportName": in.Name}
 	var out any
 	status, err := g.storage.JSON(ctx, http.MethodPost, "/api/reports", p.token, input, &out)
 	if err != nil {
@@ -166,7 +261,7 @@ func (g *Gateway) updateReport(w http.ResponseWriter, r *http.Request, p publish
 		httpjson.Error(w, http.StatusBadRequest, "report name exceeds 500 bytes")
 		return
 	}
-	input := map[string]string{"repo": p.project.Slug, "branch": run.Branch, "name": in.Name}
+	input := map[string]string{"repo": run.ProjectSlug, "branch": run.Branch, "name": in.Name}
 	var out any
 	status, err := g.storage.JSON(r.Context(), http.MethodPut, r.URL.Path, p.token, input, &out)
 	if err != nil {

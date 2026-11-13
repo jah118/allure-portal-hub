@@ -1,15 +1,20 @@
 {{define "content"}}
 <section class="narrow">
-  <div class="eyebrow">{{.Project.Name}}</div>
+  <div class="eyebrow">{{if .Project.Slug}}{{.Project.Name}}{{else}}ALL PROJECTS{{end}}</div>
   <h1>Your CI token</h1>
   <p>Copy this token now. Store it as <code>ALLURE_TOKEN</code> in your CI secrets.</p>
   <label>Token<textarea rows="7" readonly spellcheck="false">{{.Token}}</textarea></label>
+  {{- if not .Project.Slug}}
+  <p class="muted">The shared credential publishes to every project and creates a project for each new repository. It cannot be retrieved again.</p>
+  <a class="button" href="/admin">Back to administration</a>
+  {{- else}}
   <p class="muted">The credential grants publishing access to {{.Project.Slug}}. It cannot be retrieved again.</p>
   {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/{{.Project.Slug}}">Back to project settings</a>
   {{- else}}
   <p class="muted">Ask an administrator for a replacement token or changes to the project.</p>
   <a class="button" href="/p/{{.Project.Slug}}">Open project</a>
+  {{- end}}
   {{- end}}
 </section>
 {{end}}

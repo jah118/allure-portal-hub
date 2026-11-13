@@ -18,6 +18,8 @@ services:
       DRAFT_TTL: ${DRAFT_TTL:-}
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-}
       SESSION_TTL: ${SESSION_TTL:-}
+      ANONYMOUS_PROJECTS: ${ANONYMOUS_PROJECTS:-false}
+      AUTO_CREATE_PROJECTS: ${AUTO_CREATE_PROJECTS:-false}
     stop_grace_period: ${SHUTDOWN_TIMEOUT:-20s}
     ports:
       - "127.0.0.1:8080:8080"

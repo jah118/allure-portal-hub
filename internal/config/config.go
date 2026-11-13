@@ -35,7 +35,9 @@ type Config struct {
 	SessionTTL            time.Duration `env:"SESSION_TTL"`
 	// AnonymousProjects lets visitors without an account create a project and receive one token.
 	AnonymousProjects bool `env:"ANONYMOUS_PROJECTS"`
-	SecureCookies     bool `env:"-"`
+	// AutoCreateProjects lets the administrators' shared token publish to any project and create missing ones.
+	AutoCreateProjects bool `env:"AUTO_CREATE_PROJECTS"`
+	SecureCookies      bool `env:"-"`
 }
 
 // Defaults returns startup defaults without reading the environment or requiring secrets.
