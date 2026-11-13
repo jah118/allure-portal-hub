@@ -98,8 +98,11 @@ type Project struct {
 	OwnerName         string `json:"ownerName"`
 	Enabled           bool   `json:"enabled"`
 	Deleting          bool   `json:"deleting"`
-	CreatedAt         int64  `json:"createdAt"`
-	RunCount          int    `json:"runCount"`
+	// Anonymous marks a project created without an account, whose creator holds a token. The shared
+	// token stays out of it until a signed-in manager saves its settings.
+	Anonymous bool  `json:"-"`
+	CreatedAt int64 `json:"createdAt"`
+	RunCount  int   `json:"runCount"`
 }
 
 func NewProject() Project { return Project{DefaultBranch: "main", Enabled: true} }

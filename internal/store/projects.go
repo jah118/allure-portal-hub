@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	projectCols = `p.slug,p.name,p.repository_url,p.branch_url_template,p.default_branch,p.owner_id,u.username,p.enabled,p.deleting,p.created_at,
+	projectCols = `p.slug,p.name,p.repository_url,p.branch_url_template,p.default_branch,p.owner_id,u.username,p.enabled,p.deleting,p.anonymous,p.created_at,
 		(SELECT count(*) FROM reports r WHERE r.project_slug=p.slug AND r.state NOT IN ('expired','deleted'))`
 	projectFrom = ` FROM projects p JOIN users u ON u.id=p.owner_id`
 )
@@ -16,7 +16,7 @@ const (
 func scanProject(row scanner) (model.Project, error) {
 	var p model.Project
 	err := row.Scan(&p.Slug, &p.Name, &p.RepositoryURL, &p.BranchURLTemplate, &p.DefaultBranch, &p.OwnerID, &p.OwnerName,
-		&p.Enabled, &p.Deleting, &p.CreatedAt, &p.RunCount)
+		&p.Enabled, &p.Deleting, &p.Anonymous, &p.CreatedAt, &p.RunCount)
 	return p, err
 }
 
@@ -43,13 +43,14 @@ func (s *Store) SaveProject(ctx context.Context, p model.Project, create bool) e
 	}
 	if create {
 		_, err := s.DB.ExecContext(ctx,
-			`INSERT INTO projects(slug,name,repository_url,branch_url_template,default_branch,owner_id,enabled,created_at)
-			 VALUES(?,?,?,?,?,?,?,?)`,
-			p.Slug, p.Name, p.RepositoryURL, p.BranchURLTemplate, p.DefaultBranch, p.OwnerID, p.Enabled, time.Now().Unix())
+			`INSERT INTO projects(slug,name,repository_url,branch_url_template,default_branch,owner_id,enabled,anonymous,created_at)
+			 VALUES(?,?,?,?,?,?,?,?,?)`,
+			p.Slug, p.Name, p.RepositoryURL, p.BranchURLTemplate, p.DefaultBranch, p.OwnerID, p.Enabled, p.Anonymous, time.Now().Unix())
 		return err
 	}
+	// Only signed-in managers update settings, so an update adopts a project created without an account.
 	return changed(s.DB.ExecContext(ctx,
-		`UPDATE projects SET name=?,repository_url=?,branch_url_template=?,default_branch=?,owner_id=?,enabled=? WHERE slug=? AND deleting=0`,
+		`UPDATE projects SET name=?,repository_url=?,branch_url_template=?,default_branch=?,owner_id=?,enabled=?,anonymous=0 WHERE slug=? AND deleting=0`,
 		p.Name, p.RepositoryURL, p.BranchURLTemplate, p.DefaultBranch, p.OwnerID, p.Enabled, p.Slug))
 }
 

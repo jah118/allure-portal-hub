@@ -317,7 +317,7 @@ func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
 	}
 	submitted := projectForm(r, model.NewProject())
 	submitted.Slug = r.PostFormValue("slug")
-	submitted.OwnerID, submitted.Enabled = "", true
+	submitted.OwnerID, submitted.Enabled, submitted.Anonymous = "", true, true
 	project, err := p.saveProject(ctx, owner, model.Project{}, submitted, true)
 	if err != nil {
 		p.formFailed(w, r, err, "edit", page{Title: "Create project", Project: project, CreateProject: true})

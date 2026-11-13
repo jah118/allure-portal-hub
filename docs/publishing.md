@@ -190,6 +190,10 @@ Use it as `ALLURE_TOKEN` like a project token. The project comes from the reposi
 The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
 pipelines you trust. Two repositories whose names differ only in punctuation share one project.
 
+**Both together.** The shared token refuses a project that was created without an account, because its creator
+still holds a token for it. An administrator adopts the project by saving its settings; revoke unknown
+credentials on that page first.
+
 ## Branch links
 
 **View branch ↗** opens the branch on your forge; **Filter reports** shows its reports in the portal.

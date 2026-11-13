@@ -92,6 +92,11 @@ func (g *Gateway) sharedProject(w http.ResponseWriter, r *http.Request, repo str
 		httpjson.Error(w, http.StatusForbidden, "project does not accept publications")
 		return project, false
 	}
+	// Its anonymous creator holds a token, so trusted CI must not land there by slug alone.
+	if project.Anonymous {
+		httpjson.Error(w, http.StatusConflict, "project was created without an account; an administrator must save its settings before the shared token can publish to it")
+		return project, false
+	}
 	httplog.Add(r, "project", slug)
 	return project, true
 }
@@ -133,7 +138,7 @@ func (g *Gateway) ownRun(w http.ResponseWriter, r *http.Request, p publisher) (m
 	if err == nil && p.shared {
 		// The shared token reaches any report whose project still accepts publications.
 		project, projectErr := g.store.Project(r.Context(), run.ProjectSlug)
-		if projectErr != nil || !project.Enabled || project.Deleting {
+		if projectErr != nil || !project.Enabled || project.Deleting || project.Anonymous {
 			err = store.ErrNotFound
 		}
 	} else if err == nil && run.ProjectSlug != p.project.Slug {

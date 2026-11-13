@@ -41,6 +41,10 @@
       {{- else}}
       <label class="check"><input name="enabled" type="checkbox" {{if .Project.Enabled}}checked{{end}}> Accept CI publications</label>
       {{- end}}
+      {{- if and .Project.Anonymous (not .CreateProject)}}
+      <p class="muted">Created without an account; its creator holds a publishing token. The shared CI token cannot
+        publish here until you save these settings. Review the credentials below first.</p>
+      {{- end}}
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>
     </form>
   </section>

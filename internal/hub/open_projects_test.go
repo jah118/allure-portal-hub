@@ -72,7 +72,7 @@ func TestAnonymousProjectCreation(t *testing.T) {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
 	project, err := h.Store.Project(ctx, "open")
-	if err != nil || project.OwnerID != admin.ID || !project.Enabled {
+	if err != nil || project.OwnerID != admin.ID || !project.Enabled || !project.Anonymous {
 		t.Fatalf("project not owned by the administrator: %+v %v", project, err)
 	}
 	if scoped, err := h.Store.TokenProject(ctx, auth.Hash(token)); err != nil || scoped.Slug != "open" {
@@ -84,6 +84,34 @@ func TestAnonymousProjectCreation(t *testing.T) {
 	// Management stays closed.
 	if w := form(portal, "/admin/projects/open/tokens", "", "name=more"); w.Code != 401 {
 		t.Fatalf("anonymous token creation: %d", w.Code)
+	}
+
+	// The shared token stays out of a project whose anonymous creator holds a token, until an
+	// administrator adopts it by saving its settings.
+	h.Config.AutoCreateProjects = true
+	shared := "shared-secret"
+	if err := h.Store.SetSetting(ctx, "shared_token", auth.Hash(shared)); err != nil {
+		t.Fatal(err)
+	}
+	reports := h.Reports()
+	create(t, h, token, "uuid-anon")
+	publish := func() int {
+		return request(reports, "POST", "/api/reports", shared, []byte(`{"reportUuid":"uuid-ci","repo":"Open","branch":"main"}`)).Code
+	}
+	if code := publish(); code != 409 {
+		t.Fatalf("shared token published to a squatted slug: %d", code)
+	}
+	if w := request(reports, "PUT", "/api/reports/uuid-anon/files?path=index.html", shared, []byte("x")); w.Code != 404 {
+		t.Fatalf("shared token reached an anonymous project's draft: %d", w.Code)
+	}
+	if err := h.Store.AddSession(ctx, auth.Hash("admin"), admin.ID, "csrf", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if w := form(portal, "/admin/projects/open", "admin", "csrf=csrf&name=Open&defaultBranch=main&enabled=on"); w.Code != 303 {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body)
+	}
+	if code := publish(); code != 200 {
+		t.Fatalf("shared token rejected after adoption: %d", code)
 	}
 }
 
