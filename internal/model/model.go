@@ -48,8 +48,9 @@ func ValidUsername(s string) bool { return usernamePattern.MatchString(s) }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// SlugFrom derives a project slug from a CI repository name such as "team/app"; "" means none fits.
-// shortcut: different names can share a slug ("a/b-c" and "a-b/c"), store the repository name if that ever collides.
+// SlugFrom derives a project slug from the repository name the Allure publisher sends ("app" for
+// team/app, the folder name for local runs); "" means none fits.
+// shortcut: different repositories can share a slug ("a/app" and "b/app"), map them explicitly if that ever collides.
 func SlugFrom(repo string) string {
 	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(repo), "-"), "-")
 	if len(s) > 63 {

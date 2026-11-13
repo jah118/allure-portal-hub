@@ -185,10 +185,12 @@ new open projects per minute. Anyone who can reach the portal can claim a slug, 
 public internet.
 
 **Shared token.** An administrator creates, replaces, or revokes it under **Administration → Shared CI token**.
-Use it as `ALLURE_TOKEN` like a project token. The project comes from the repository name the publisher sends:
-`team/app` publishes to `team-app`, created on first use with `main` as its main branch.
+Use it as `ALLURE_TOKEN` like a project token. The project comes from the repository name the publisher sends,
+without its owner or group: CI for `team/app` publishes to `app`, created on first use with `main` as its main
+branch. `ci/local.mjs` sends the checkout folder's name instead.
 The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
-pipelines you trust. Two repositories whose names differ only in punctuation share one project.
+pipelines you trust. Repositories with the same name under different owners, or names that differ only in
+punctuation, share one project.
 
 **Unclaimed projects.** A project created either way is marked unclaimed: its page says it was created without an
 account and that details such as the repository URL may be missing. It publishes normally, including with the
