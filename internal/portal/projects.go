@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"allure-portal-hub/internal/httpjson"
 	"allure-portal-hub/internal/model"
@@ -274,6 +275,78 @@ func (p *Portal) createProjectForm(w http.ResponseWriter, r *http.Request, user 
 	project, err := p.saveProject(r.Context(), user, model.Project{}, submitted, true)
 	if err != nil {
 		p.projectFormFailed(w, r, user, project, true, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)
+}
+
+// Open project creation (ANONYMOUS_PROJECTS): a visitor without an account gets a project owned by
+// the first administrator and one publishing token. Later changes need an administrator.
+
+func (p *Portal) openProjectPage(w http.ResponseWriter, r *http.Request) {
+	if !p.config.AnonymousProjects {
+		p.deny(w, r, http.StatusNotFound, "not found")
+		return
+	}
+	if session(r).User.ID != "" {
+		http.Redirect(w, r, "/admin/projects/new", http.StatusSeeOther)
+		return
+	}
+	p.render(w, r, "edit", page{Title: "Create project", Project: model.NewProject(), CreateProject: true})
+}
+
+func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
+	if !p.config.AnonymousProjects {
+		p.deny(w, r, http.StatusNotFound, "not found")
+		return
+	}
+	// shortcut: borrows the sign-in limiter under a key no username can equal, so the whole instance
+	// creates 5 open projects a minute; give it its own limiter if open creation gets busy.
+	if !p.allowLogin(" open project", time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		p.deny(w, r, http.StatusTooManyRequests, "too many new projects; retry in one minute")
+		return
+	}
+	p.finishLogin()
+	// Read the form before locking, so a slow visitor cannot stall publishing and management.
+	submitted := projectForm(r, model.NewProject())
+	submitted.Slug = r.PostFormValue("slug")
+	submitted.OwnerID, submitted.Enabled, submitted.Anonymous = "", true, true
+	defer p.publication.Exclusive()()
+	ctx := r.Context()
+	owner, err := p.store.FirstAdmin(ctx)
+	if err != nil {
+		p.deny(w, r, http.StatusInternalServerError, "cannot create project")
+		return
+	}
+	project, err := p.saveProject(ctx, owner, model.Project{}, submitted, true)
+	if err != nil {
+		p.formFailed(w, r, err, "edit", page{Title: "Create project", Project: project, CreateProject: true})
+		return
+	}
+	project, secret, _, err := p.issueToken(ctx, owner, project.Slug, "Initial token")
+	if err != nil {
+		p.deny(w, r, http.StatusBadGateway, "the project was created, but its token could not be issued; ask an administrator for a token")
+		return
+	}
+	p.render(w, r, "token", page{Title: "Copy CI token", Project: project, Token: secret})
+}
+
+// adoptProjectForm claims an unclaimed project for the signed-in manager in one step; saving its
+// settings does the same while keeping the chosen owner.
+func (p *Portal) adoptProjectForm(w http.ResponseWriter, r *http.Request, user model.User) {
+	project, err := p.activeProject(r.Context(), user, r.PathValue("slug"))
+	if err == nil && !project.Anonymous {
+		// Adoption never moves a project that already has a chosen owner.
+		err = fail(http.StatusConflict, "project is already claimed")
+	}
+	if err == nil {
+		if err = p.store.AdoptProject(r.Context(), project.Slug, user.ID); err != nil {
+			err = fail(http.StatusInternalServerError, "cannot adopt project")
+		}
+	}
+	if err != nil {
+		p.formFailed(w, r, err, "", page{})
 		return
 	}
 	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)

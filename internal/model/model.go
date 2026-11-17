@@ -46,6 +46,19 @@ func ValidID(s string) bool {
 
 func ValidUsername(s string) bool { return usernamePattern.MatchString(s) }
 
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// SlugFrom derives a project slug from the repository name the Allure publisher sends ("app" for
+// team/app, the folder name for local runs); "" means none fits.
+// shortcut: different repositories can share a slug ("a/app" and "b/app"), map them explicitly if that ever collides.
+func SlugFrom(repo string) string {
+	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(repo), "-"), "-")
+	if len(s) > 63 {
+		s = strings.TrimRight(s[:63], "-")
+	}
+	return s
+}
+
 func ValidBranch(s string) bool {
 	return s != "" && strings.TrimSpace(s) == s && len(s) <= 255 && !strings.ContainsAny(s, "\x00\r\n")
 }
@@ -86,8 +99,11 @@ type Project struct {
 	OwnerName         string `json:"ownerName"`
 	Enabled           bool   `json:"enabled"`
 	Deleting          bool   `json:"deleting"`
-	CreatedAt         int64  `json:"createdAt"`
-	RunCount          int    `json:"runCount"`
+	// Anonymous marks an unclaimed project: created by a visitor or by the shared token, so its
+	// details may be missing and nobody has reviewed its tokens. Adopting or saving it clears the mark.
+	Anonymous bool  `json:"-"`
+	CreatedAt int64 `json:"createdAt"`
+	RunCount  int   `json:"runCount"`
 }
 
 func NewProject() Project { return Project{DefaultBranch: "main", Enabled: true} }

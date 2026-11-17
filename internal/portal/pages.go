@@ -165,6 +165,9 @@ func (p *Portal) adminData(ctx context.Context, user model.User) (page, error) {
 		if data.Users, err = p.store.Users(ctx); err != nil {
 			return page{}, err
 		}
+		// A missing setting means no shared token.
+		shared, _ := p.store.Setting(ctx, store.SharedTokenKey)
+		data.SharedToken = shared != ""
 	}
 	return data, nil
 }

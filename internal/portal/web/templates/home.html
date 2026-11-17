@@ -7,6 +7,8 @@
   </div>
   {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/new">+ New project</a>
+  {{- else if .AnonymousProjects}}
+  <a class="button" href="/projects/new">+ New project</a>
   {{- end}}
 </div>
 <form class="search" method="get" action="/">

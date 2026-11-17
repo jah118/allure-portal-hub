@@ -1,11 +1,29 @@
 {{define "content"}}
+{{- $open := not .Session.User.ID}}
+{{- if $open}}
+<a class="back" href="/">← Projects</a>
+{{- else}}
 <a class="back" href="/admin">← Administration</a>
+{{- end}}
 <div class="eyebrow">PROJECT SETTINGS</div>
 <h1>{{if .CreateProject}}Create a project{{else}}{{.Project.Name}}{{end}}</h1>
 
+{{- if and .Project.Anonymous (not .CreateProject)}}
+<section class="panel" data-unclaimed>
+  <h2>Unclaimed project</h2>
+  <p>Created without an account, so details such as the repository URL may be missing and whoever created it may
+    hold a publishing token. Adopt it to become its owner, or fill in and save the settings below. Check the CI
+    credentials either way.</p>
+  <form method="post" action="/admin/projects/{{.Project.Slug}}/adopt">
+    <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+    <button>Adopt project</button>
+  </form>
+</section>
+{{- end}}
+
 <div class="columns">
   <section>
-    <form class="panel stack" method="post" action="/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}">
+    <form class="panel stack" method="post" action="{{if $open}}/projects{{else}}/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}{{end}}">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <label>Project name<input name="name" value="{{.Project.Name}}" required maxlength="200"></label>
       <label>Project slug<input name="slug" value="{{.Project.Slug}}" {{if not .CreateProject}}readonly{{end}}
@@ -31,7 +49,11 @@
         {{- end}}
       </select></label>
       {{- end}}
+      {{- if $open}}
+      <p class="muted">You get one publishing token, shown once after creation. Ask an administrator for later changes or a replacement token.</p>
+      {{- else}}
       <label class="check"><input name="enabled" type="checkbox" {{if .Project.Enabled}}checked{{end}}> Accept CI publications</label>
+      {{- end}}
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>
     </form>
   </section>

@@ -14,12 +14,18 @@
   <article class="card" {{if .Project.Deleting}}data-deleting="{{.Project.Slug}}"{{end}}>
     <h2>{{.Project.Name}}</h2>
     <p class="mono muted">{{.Project.Slug}}</p>
-    <p>{{.Project.RunCount}} reports · {{.Project.OwnerName}}</p>
+    <p>{{.Project.RunCount}} reports · {{if .Project.Anonymous}}Unclaimed · details may be missing{{else}}{{.Project.OwnerName}}{{end}}</p>
     <div class="card-footer">
       {{- if .Project.Deleting}}
       <span role="status">Deleting… This may take a minute; updates automatically.</span>
       {{- else}}
       <a href="/admin/projects/{{.Project.Slug}}">Manage →</a><a href="/p/{{.Project.Slug}}">Reports ↗</a>
+      {{- if .Project.Anonymous}}
+      <form method="post" action="/admin/projects/{{.Project.Slug}}/adopt">
+        <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+        <button class="quiet">Adopt</button>
+      </form>
+      {{- end}}
       {{- end}}
     </div>
   </article>
@@ -27,6 +33,28 @@
   <p class="empty">Create your first project to get started.</p>
   {{- end}}
 </div>
+
+{{- if and .Session.User.IsAdmin .AutoCreateProjects}}
+<section>
+  <h2>Shared CI token</h2>
+  <p class="muted">Publishes to every project and creates a project for each new repository. Give it only to trusted
+    pipelines. {{if .SharedToken}}A token is active.{{else}}No token is active.{{end}}</p>
+  <div class="panel actions">
+    <form method="post" action="/admin/shared-token"
+          {{if .SharedToken}}data-confirm="Replace the shared token? The current token will stop working."{{end}}>
+      <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+      <button>{{if .SharedToken}}Replace shared token{{else}}Create shared token{{end}}</button>
+    </form>
+    {{- if .SharedToken}}
+    <form method="post" action="/admin/shared-token/revoke"
+          data-confirm="Revoke the shared token? Pipelines using it will no longer be able to publish.">
+      <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+      <button class="quiet danger">Revoke</button>
+    </form>
+    {{- end}}
+  </div>
+</section>
+{{- end}}
 
 {{- if .Session.User.IsAdmin}}
 <section>

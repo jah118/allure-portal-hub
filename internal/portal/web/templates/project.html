@@ -18,7 +18,7 @@
         <p role="status" data-project-empty hidden>No projects found.</p>
       </div>
     </details>
-    <p class="muted">Owned by {{.Project.OwnerName}}
+    <p class="muted">{{if .Project.Anonymous}}Created without an account · details may be missing until someone adopts it{{else}}Owned by {{.Project.OwnerName}}{{end}}
       {{- if .Project.RepositoryURL}} · <a href="{{.Project.RepositoryURL}}" rel="noreferrer">Repository ↗</a>{{end}}</p>
   </div>
   <div class="actions">

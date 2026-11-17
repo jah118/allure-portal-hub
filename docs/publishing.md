@@ -167,6 +167,41 @@ For Node instead of Docker, keep the same exported variables and run the helper 
 Schedule publishing after failed tests too, and preserve the test command's failure status.
 The adapter shows a cosmetic Drone icon in Allure; it does not require a Drone server.
 
+## Open instances
+
+By default every project is created by a signed-in user. Two settings, both off by default, remove that step
+on a **trusted network**. Set them in `.env` and apply with `docker compose up -d`.
+
+| Setting                     | What it allows                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `ANONYMOUS_PROJECTS=true`   | Anyone can create a project from the portal home page and gets one token          |
+| `AUTO_CREATE_PROJECTS=true` | A shared token publishes to any project and creates a project for a new repository |
+
+Projects created either way belong to the first administrator. Editing, more or replacement tokens, and deletion
+still need an administrator or an assigned owner.
+
+**Anonymous creation.** The token is shown once after the project is created. The whole instance accepts five
+new open projects per minute. Anyone who can reach the portal can claim a slug, so do not enable this on the
+public internet.
+
+**Shared token.** An administrator creates, replaces, or revokes it under **Administration → Shared CI token**.
+Use it as `ALLURE_TOKEN` like a project token. The project slug is the `repo` value the publisher sends, in lower
+case with other characters replaced by hyphens, cut to 63 characters. The Allure publisher sends the repository name
+without its owner or group, so CI for `team/app` publishes to `app`, created on first use with `main` as its main
+branch; a client that sends `team/app` itself gets `team-app`. `ci/local.mjs` sends the checkout folder's name, or
+the repository name like CI when `GITHUB_REF_NAME`, `GITHUB_REPOSITORY` or `GITHUB_SERVER_URL` overrides the checkout.
+The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
+pipelines you trust. Repositories with the same name under different owners, or names that differ only in
+punctuation, share one project.
+
+**Unclaimed projects.** A project created either way is marked unclaimed: its page says it was created without an
+account and that details such as the repository URL may be missing. It publishes normally, including with the
+shared token. An administrator claims it with **Adopt** on the Administration page or in its settings, which
+makes them the owner; saving the settings also clears the mark.
+
+With both modes on, a visitor can create the project a repository maps to and keep its token, so trusted CI
+later publishes next to them. Check the CI credentials when adopting, and revoke any you do not recognise.
+
 ## Branch links
 
 **View branch ↗** opens the branch on your forge; **Filter reports** shows its reports in the portal.
@@ -202,7 +237,8 @@ Passing several results directories with one token combines them into one report
 
 Custom configs must keep `allureService: { accessToken: process.env.ALLURE_TOKEN }` and
 `plugins: { awesome: { options: { publish: true } } }`. Use native Allure settings for grouping, quality gates,
-and `historyLimit` (default 10). History comes from the server; do not copy Allure 2 history directories.
+and `historyLimit` (default 10). History comes from the server, so `historyPath` and `historyBaseUrl` are ignored; do not
+copy Allure 2 history directories. `allureService.private` applies only to Allure TestOps and has no effect here.
 PR reports use the source branch and compare against the target branch; other branches fall back to main-branch history.
 
 The helper prints the live URL, then updates metadata and writes `summary.md` in the output directory.

@@ -33,6 +33,7 @@ func TestDefaultsAndOverrides(t *testing.T) {
 		"RECONCILE_INTERVAL": "2m", "RECONCILE_TIMEOUT": "90s", "RECONCILE_ITEM_TIMEOUT": "3s",
 		"DRAFT_TTL": "48h", "SHUTDOWN_TIMEOUT": "10s", "SESSION_TTL": "90s",
 		"MAX_UPLOAD_BYTES": "1234", "LOG_FORMAT": "text", "LOG_LEVEL": "debug",
+		"ANONYMOUS_PROJECTS": "true", "AUTO_CREATE_PROJECTS": "true",
 	} {
 		t.Setenv(name, value)
 	}
@@ -43,7 +44,8 @@ func TestDefaultsAndOverrides(t *testing.T) {
 	if got.ReconcileInterval != 2*time.Minute || got.ReconcileTimeout != 90*time.Second ||
 		got.ReconcileItemTimeout != 3*time.Second || got.DraftTTL != 48*time.Hour ||
 		got.ShutdownTimeout != 10*time.Second || got.SessionTTL != 90*time.Second ||
-		got.MaxUploadBytes != 1234 || got.LogFormat != "text" || got.LogLevel.String() != "DEBUG" {
+		got.MaxUploadBytes != 1234 || got.LogFormat != "text" || got.LogLevel.String() != "DEBUG" ||
+		!got.AnonymousProjects || !got.AutoCreateProjects {
 		t.Fatalf("overrides ignored: %+v", got)
 	}
 }

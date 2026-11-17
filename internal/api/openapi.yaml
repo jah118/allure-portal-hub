@@ -1108,8 +1108,13 @@ paths:
       security:
       - ProjectToken: []
       description: Use the pinned official Allure 3 CLI. Storage remains private; these are the gateway-supported routes only.
-        The repo query parameter, if supplied, is always replaced with the token's project slug.
       parameters:
+      - name: repo
+        in: query
+        schema:
+          type: string
+        description: Ignored and replaced with the token's project slug. With the shared token (AUTO_CREATE_PROJECTS)
+          it is required and names the project.
       - name: branch
         in: query
         schema:
@@ -1751,7 +1756,8 @@ components:
       properties:
         repo:
           type: string
-          description: Ignored and replaced with the token's project slug.
+          description: Ignored and replaced with the token's project slug. With the shared token (AUTO_CREATE_PROJECTS)
+            it is required and names the project, which is created if missing.
         branch:
           type: string
           description: 1–255 UTF-8 bytes; no surrounding whitespace, NUL, CR or LF. Slashes are allowed.
