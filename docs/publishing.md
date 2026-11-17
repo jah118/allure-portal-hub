@@ -185,9 +185,10 @@ new open projects per minute. Anyone who can reach the portal can claim a slug, 
 public internet.
 
 **Shared token.** An administrator creates, replaces, or revokes it under **Administration → Shared CI token**.
-Use it as `ALLURE_TOKEN` like a project token. The project comes from the repository name the publisher sends,
-without its owner or group: CI for `team/app` publishes to `app`, created on first use with `main` as its main
-branch. `ci/local.mjs` sends the checkout folder's name instead.
+Use it as `ALLURE_TOKEN` like a project token. The project slug is the `repo` value the publisher sends, in lower
+case with other characters replaced by hyphens. The Allure publisher sends the repository name without its owner or
+group, so CI for `team/app` publishes to `app`, created on first use with `main` as its main branch; a client that
+sends `team/app` itself gets `team-app`. `ci/local.mjs` sends the checkout folder's name instead.
 The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
 pipelines you trust. Repositories with the same name under different owners, or names that differ only in
 punctuation, share one project.
