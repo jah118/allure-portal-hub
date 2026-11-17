@@ -9,11 +9,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createReportContext } from "@allurereport/ci/report-context";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+// Set both to smoke published release images instead of building this checkout.
+const published = { portal: process.env.PORTAL_IMAGE, publisher: process.env.PUBLISHER_IMAGE };
+assert.equal(
+  !published.portal,
+  !published.publisher,
+  "Set both PORTAL_IMAGE and PUBLISHER_IMAGE, or neither",
+);
 const local = join(root, ".local");
 await mkdir(local, { recursive: true });
 const dir = await mkdtemp(join(local, "containers-"));
 const project = `allure-test-${randomUUID().slice(0, 8)}`;
-const image = `${project}-publisher`,
+const portalImage = published.portal || `${project}-portal`;
+const image = published.publisher || `${project}-publisher`,
   gitea = `${project}-gitea`;
 const giteaImage =
   "gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504";
@@ -111,13 +119,19 @@ try {
   );
   await writeFile(
     join(dir, "override.yaml"),
-    `services:\n  portal:\n    image: ${project}-portal\n    ports: !override\n      - "127.0.0.1:${portalPort}:8080"\n      - "127.0.0.1:${reportPort}:8081"\n`,
+    `services:\n  portal:\n    image: ${portalImage}\n    ports: !override\n      - "127.0.0.1:${portalPort}:8080"\n      - "127.0.0.1:${reportPort}:8081"\n`,
   );
-  console.log("Building and starting the actual Compose services and CI image…");
-  await Promise.all([
-    docker([...compose, "up", "-d", "--build", "--wait", "--wait-timeout", "120"]),
-    docker(["build", "-f", "Dockerfile.ci", "-t", image, "."]),
-  ]);
+  if (published.portal) {
+    console.log(`Pulling and starting published images ${portalImage} and ${image}…`);
+    await Promise.all([docker([...compose, "pull", "portal"]), docker(["pull", image])]);
+    await docker([...compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120"]);
+  } else {
+    console.log("Building and starting the actual Compose services and CI image…");
+    await Promise.all([
+      docker([...compose, "up", "-d", "--build", "--wait", "--wait-timeout", "120"]),
+      docker(["build", "-f", "Dockerfile.ci", "-t", image, "."]),
+    ]);
+  }
   await ready(`${portal}/healthz`);
   const login = await fetch(`${portal}/login`, {
     method: "POST",
@@ -465,7 +479,7 @@ try {
     401,
   );
   console.log(
-    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
+    "Container integration passed: Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
   );
 } catch (error) {
   await docker(["logs", "--tail", "25", gitea]).catch(() => {});
@@ -474,7 +488,7 @@ try {
 } finally {
   await docker(["rm", "-f", "-v", gitea]).catch(() => {});
   await docker([...compose, "down", "-v", "--remove-orphans"]).catch(console.error);
-  await docker(["image", "rm", image, `${project}-portal`]).catch(() => {});
+  if (!published.portal) await docker(["image", "rm", image, portalImage]).catch(() => {});
   assert.ok(dir.startsWith(local + "/containers-") || dir.startsWith(local + "\\containers-"));
   await rm(dir, { recursive: true, force: true });
 }

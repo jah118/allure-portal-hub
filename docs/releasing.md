@@ -26,4 +26,16 @@ Tags must point to commits in `main` history. Releases run one at a time.
 - **CI, build or release creation failed:** rerun the failed jobs in Actions. A retry may republish the same commit's
   images; an existing release or another commit's image tag is never overwritten.
 
-Check that the release contains both image pull commands before using it in a deployment.
+## Check the published images
+
+Before using a release in a deployment, check that it contains both image pull commands.
+Then [sign in to GHCR](deployment.md#use-released-images), confirm each image lists `linux/amd64` and `linux/arm64`,
+and run the container suite on the pulled images without rebuilding them:
+
+```sh
+# Bash / Git Bash, from this checkout after npm ci; VERSION as above.
+docker buildx imagetools inspect "ghcr.io/jah118/allure-portal-hub:$VERSION"
+docker buildx imagetools inspect "ghcr.io/jah118/allure-portal-hub-ci:$VERSION"
+PORTAL_IMAGE="ghcr.io/jah118/allure-portal-hub:$VERSION" \
+  PUBLISHER_IMAGE="ghcr.io/jah118/allure-portal-hub-ci:$VERSION" npm run test:containers
+```
