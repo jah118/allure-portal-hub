@@ -9,10 +9,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createReportContext } from "@allurereport/ci/report-context";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const local = join(root, ".local");
-await mkdir(local, { recursive: true });
-const dir = await mkdtemp(join(local, "containers-"));
-const project = `allure-test-${randomUUID().slice(0, 8)}`;
 // Set both to smoke published release images instead of building this checkout.
 const published = { portal: process.env.PORTAL_IMAGE, publisher: process.env.PUBLISHER_IMAGE };
 assert.equal(
@@ -20,6 +16,10 @@ assert.equal(
   !published.publisher,
   "Set both PORTAL_IMAGE and PUBLISHER_IMAGE, or neither",
 );
+const local = join(root, ".local");
+await mkdir(local, { recursive: true });
+const dir = await mkdtemp(join(local, "containers-"));
+const project = `allure-test-${randomUUID().slice(0, 8)}`;
 const portalImage = published.portal || `${project}-portal`;
 const image = published.publisher || `${project}-publisher`,
   gitea = `${project}-gitea`;
@@ -479,7 +479,7 @@ try {
     401,
   );
   console.log(
-    "Container integration passed: Docker builds/Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
+    "Container integration passed: Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
   );
 } catch (error) {
   await docker(["logs", "--tail", "25", gitea]).catch(() => {});

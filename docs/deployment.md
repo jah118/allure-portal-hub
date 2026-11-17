@@ -121,6 +121,8 @@ Busy public deployments need per-client limits at a trusted reverse proxy.
 The pinned Allure browser bundle embeds DOMPurify 3.4.16; the npm override to 3.4.17 does not rebuild it.
 Keep report content trusted and the report origin separate. `npm audit` does not inspect embedded browser bundles.
 
-Open advisories for `glob` 13.0.6 and `minimatch` 10.2.6 come from Allure, which still requires glob 13 in 3.33.0.
-Both packages run only in the publisher, on patterns from the pipeline's own configuration, and Allure never passes
-glob an abort signal. The portal does not run Node.
+Allure 3.22.1 pins `glob` 13.0.6 and `minimatch` 10.2.6, and Allure 3.33.0 still requires `glob` ^13.0.6.
+Neither advisory applies to this deployment. [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
+affects only callers that cancel glob with an abort signal, and Allure passes none.
+[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) needs an attacker-chosen pattern.
+The publisher's patterns come from its own inputs or are fixed in Allure. The portal does not run Node.
