@@ -308,6 +308,10 @@ func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.finishLogin()
+	// Read the form before locking, so a slow visitor cannot stall publishing and management.
+	submitted := projectForm(r, model.NewProject())
+	submitted.Slug = r.PostFormValue("slug")
+	submitted.OwnerID, submitted.Enabled, submitted.Anonymous = "", true, true
 	defer p.publication.Exclusive()()
 	ctx := r.Context()
 	owner, err := p.store.FirstAdmin(ctx)
@@ -315,9 +319,6 @@ func (p *Portal) createOpenProjectForm(w http.ResponseWriter, r *http.Request) {
 		p.deny(w, r, http.StatusInternalServerError, "cannot create project")
 		return
 	}
-	submitted := projectForm(r, model.NewProject())
-	submitted.Slug = r.PostFormValue("slug")
-	submitted.OwnerID, submitted.Enabled, submitted.Anonymous = "", true, true
 	project, err := p.saveProject(ctx, owner, model.Project{}, submitted, true)
 	if err != nil {
 		p.formFailed(w, r, err, "edit", page{Title: "Create project", Project: project, CreateProject: true})

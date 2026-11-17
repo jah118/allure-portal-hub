@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -134,6 +135,43 @@ func TestAnonymousProjectCreation(t *testing.T) {
 	}
 	if w := request(portal, "GET", "/p/open", "", nil); !strings.Contains(w.Body.String(), "Owned by second") {
 		t.Fatal("adopted project still shown as unclaimed")
+	}
+}
+
+// A visitor who is slow to send the open form must not hold the publishing lock.
+func TestSlowOpenProjectFormDoesNotHoldPublishingLock(t *testing.T) {
+	h, _, _ := testHub(t)
+	addAdmin(t, h)
+	h.Config.AnonymousProjects = true
+	body, send := io.Pipe()
+	r := httptest.NewRequest("POST", "/projects", body)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.Portal().ServeHTTP(w, r)
+	}()
+	if _, err := send.Write([]byte("name=Slow&")); err != nil { // the handler is now reading the form
+		t.Fatal(err)
+	}
+	locked := make(chan struct{})
+	go func() {
+		defer close(locked)
+		h.Publication.Exclusive()()
+	}()
+	select {
+	case <-locked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an unfinished open form held the publishing lock")
+	}
+	if _, err := send.Write([]byte("slug=slow&defaultBranch=main")); err != nil {
+		t.Fatal(err)
+	}
+	send.Close()
+	<-done
+	if w.Code != http.StatusOK {
+		t.Fatalf("slow open form: %d %s", w.Code, w.Body)
 	}
 }
 
