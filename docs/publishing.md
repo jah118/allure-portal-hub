@@ -237,7 +237,8 @@ Passing several results directories with one token combines them into one report
 
 Custom configs must keep `allureService: { accessToken: process.env.ALLURE_TOKEN }` and
 `plugins: { awesome: { options: { publish: true } } }`. Use native Allure settings for grouping, quality gates,
-and `historyLimit` (default 10). History comes from the server; do not copy Allure 2 history directories.
+and `historyLimit` (default 10). History comes from the server, so `historyPath` and `historyBaseUrl` are ignored; do not
+copy Allure 2 history directories. `allureService.private` applies only to Allure TestOps and has no effect here.
 PR reports use the source branch and compare against the target branch; other branches fall back to main-branch history.
 
 The helper prints the live URL, then updates metadata and writes `summary.md` in the output directory.
