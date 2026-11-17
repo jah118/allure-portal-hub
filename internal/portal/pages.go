@@ -67,16 +67,9 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		p.deny(w, r, http.StatusInternalServerError, "cannot list projects")
 		return
 	}
-	if len(runs) == store.RunsPageSize {
-		cursor := runs[len(runs)-1].Sequence
-		more, err := p.store.HasOlderRuns(ctx, project.Slug, branch, cursor)
-		if err != nil {
-			p.deny(w, r, http.StatusInternalServerError, "cannot list reports")
-			return
-		}
-		if more {
-			next = cursor
-		}
+	if next, err = p.nextPage(ctx, project.Slug, branch, runs); err != nil {
+		p.deny(w, r, http.StatusInternalServerError, "cannot list reports")
+		return
 	}
 	p.render(w, r, "project", page{
 		Title:         project.Name,
@@ -90,6 +83,19 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		ProjectLinks:  links,
 		Status:        status,
 	})
+}
+
+// nextPage returns the "before" cursor of the page after runs, or 0 when runs is the last page.
+func (p *Portal) nextPage(ctx context.Context, slug, branch string, runs []model.Run) (int64, error) {
+	if len(runs) < store.RunsPageSize {
+		return 0, nil
+	}
+	cursor := runs[len(runs)-1].Sequence
+	more, err := p.store.HasOlderRuns(ctx, slug, branch, cursor)
+	if err != nil || !more {
+		return 0, err
+	}
+	return cursor, nil
 }
 
 // latestPage redirects to the newest published report of a branch (the main branch by default).

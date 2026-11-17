@@ -2,11 +2,13 @@ package portal
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/httpjson"
 	"allure-portal-hub/internal/model"
+	"allure-portal-hub/internal/store"
 )
 
 // userInput is a submitted account. An empty password keeps the current one on update.
@@ -27,6 +29,9 @@ func (p *Portal) saveUser(ctx context.Context, admin model.User, id string, in u
 		id = model.ID()
 	}
 	u := model.User{ID: id, Username: in.Username, Role: in.Role, Enabled: in.Enabled}
+	if !model.ValidUsername(u.Username) || (u.Role != model.RoleAdmin && u.Role != model.RoleDeveloper) {
+		return u, fail(http.StatusBadRequest, "invalid username or role")
+	}
 	if create || in.Password != "" {
 		hash, err := auth.Password(in.Password)
 		if err != nil {
@@ -34,10 +39,18 @@ func (p *Portal) saveUser(ctx context.Context, admin model.User, id string, in u
 		}
 		u.PasswordHash = hash
 	}
-	if err := p.store.SaveUser(ctx, u, create); err != nil {
-		return u, fail(http.StatusBadRequest, "cannot save user: check unique username, role, and last administrator")
+	// Callers hold the publishing lock (see Portal.manage), so the name cannot be taken in between.
+	if other, err := p.store.UserByName(ctx, u.Username); err == nil && other.ID != id {
+		return u, fail(http.StatusConflict, "username is already in use")
 	}
-	return u, nil
+	err := p.store.SaveUser(ctx, u, create)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return u, fail(http.StatusNotFound, "user not found")
+	case errors.Is(err, store.ErrConflict):
+		return u, fail(http.StatusConflict, "the last administrator must remain enabled")
+	}
+	return u, err
 }
 
 // Admin user API.
@@ -63,8 +76,18 @@ func (p *Portal) updateUser(w http.ResponseWriter, r *http.Request, user model.U
 	p.writeUser(w, r, user, r.PathValue("id"), http.StatusOK)
 }
 
+// writeUser applies the fields present in the body; on update, absent fields keep their values,
+// as project updates do.
 func (p *Portal) writeUser(w http.ResponseWriter, r *http.Request, admin model.User, id string, status int) {
 	var in userInput
+	if id != "" && admin.IsAdmin() {
+		current, err := p.store.User(r.Context(), id)
+		if err != nil {
+			httpjson.Error(w, http.StatusNotFound, "user not found")
+			return
+		}
+		in = userInput{Username: current.Username, Role: current.Role, Enabled: current.Enabled}
+	}
 	if !httpjson.Decode(w, r, &in, httpjson.MaxBody) {
 		return
 	}

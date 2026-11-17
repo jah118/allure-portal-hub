@@ -247,6 +247,12 @@ paths:
       responses:
         '200':
           description: Success
+          headers:
+            Link:
+              description: Present only when older reports exist; its rel="next" target is the next page.
+              schema:
+                type: string
+                example: </api/v1/projects/service-api/reports?before=42>; rel="next"
           content:
             application/json:
               schema:
@@ -1493,11 +1499,6 @@ components:
           description: Whether project tokens may publish.
     ProjectUpdate:
       type: object
-      required:
-      - name
-      - repositoryUrl
-      - defaultBranch
-      - enabled
       properties:
         name:
           type: string
@@ -1522,7 +1523,7 @@ components:
         enabled:
           type: boolean
           description: Whether project tokens may publish.
-      description: Send all editable settings. The slug is immutable; omitted ownerId retains the existing owner.
+      description: Omitted settings keep their values. The slug is immutable.
     UserCreate:
       type: object
       required:
@@ -1547,10 +1548,6 @@ components:
           type: boolean
     UserUpdate:
       type: object
-      required:
-      - username
-      - role
-      - enabled
       properties:
         username:
           type: string
@@ -1566,7 +1563,7 @@ components:
           - developer
         enabled:
           type: boolean
-      description: Send the full account settings. Password resets and changes to role or enabled status invalidate this user's
+      description: Omitted settings keep their values. Password resets and changes to role or enabled status invalidate this user's
         sessions; unchanged saves and username changes keep sessions active. Project tokens remain valid. The last enabled
         administrator cannot be disabled or demoted.
     Token:

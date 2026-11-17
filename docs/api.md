@@ -16,7 +16,8 @@ These routes use the **portal origin** (`http://localhost:8080` locally):
 | `GET /api/v1/projects/{slug}/reports?branch=main` | Up to 100 reports, newest accepted first                     |
 | `GET /api/v1/projects/{slug}/latest?branch=main`  | `{"url":"..."}` for the latest successfully published report |
 
-For the next reports page, set `before` to the last report's sequence. Omit `branch` on latest to use the main branch.
+When older reports exist, the response has a `Link: <...>; rel="next"` header for the next page
+(or set `before` to the last report's sequence yourself). Omit `branch` on latest to use the main branch.
 JSON errors use `{"error":"message"}`.
 
 Share `/p/{slug}` for project history or `/p/{slug}/latest?branch=feature%2Fname` for a branch's latest report.
@@ -31,9 +32,10 @@ Latest redirects with 302 when available; a branch with no report returns the pr
 
 Signed-in users can create projects. Owners manage their projects and tokens; administrators manage all projects and users.
 Token and user listings also require authentication. Token secrets are returned only on creation or rotation.
-See `/docs` for each endpoint and body. Project updates require the full settings; the slug cannot change.
+See `/docs` for each endpoint and body. Project and user updates keep the settings you leave out; the slug cannot change.
 Project settings include `branchUrlTemplate` for self-hosted forge links; see [branch links](publishing.md#branch-links).
-User updates can leave `password` empty to retain it. Password, role and enabled-status changes end existing sessions.
+Password, role and enabled-status changes end existing sessions.
+A taken username or removing the last administrator returns 409.
 
 ## Publishing and report access
 

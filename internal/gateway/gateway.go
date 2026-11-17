@@ -42,12 +42,12 @@ func (g *Gateway) Handler() http.Handler {
 	// CI publishing: the native Storage protocol plus the metadata extension. Every /api/ path except
 	// ping needs a project token, so unknown endpoints reveal nothing to anonymous callers.
 	publishing := http.NewServeMux()
-	exclusive, shared := g.publication.Exclusive, g.publication.Shared
+	exclusive := g.publication.Exclusive
 	g.publish(publishing, "GET /api/history", exclusive, g.history)
 	g.publish(publishing, "POST /api/reports", exclusive, g.createReport)
 	g.publish(publishing, "PUT /api/reports/{id}", exclusive, g.updateReport)
-	g.publish(publishing, "PUT /api/reports/{id}/files", shared, g.uploadReportFile)
-	g.publish(publishing, "PUT /api/assets", shared, g.uploadAsset)
+	g.publish(publishing, "PUT /api/reports/{id}/files", unlocked, g.uploadReportFile)
+	g.publish(publishing, "PUT /api/assets", unlocked, g.uploadAsset)
 	g.publish(publishing, "POST /api/reports/{id}/metadata", exclusive, g.saveMetadata)
 	g.publish(publishing, "POST /api/reports/{id}/complete", exclusive, g.completeReport)
 	g.publish(publishing, "POST /api/report/{id}/delete", exclusive, g.deleteDraft)

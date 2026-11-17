@@ -2,6 +2,8 @@ package hub
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"allure-portal-hub/internal/auth"
 	"allure-portal-hub/internal/model"
+	"allure-portal-hub/internal/store"
 )
 
 func TestAdminAPI(t *testing.T) {
@@ -49,10 +52,86 @@ func TestAdminAPI(t *testing.T) {
 		t.Fatalf("unknown API route: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
 
+	if w := do("GET", "/api/v1/projects/one/reports?branch=none", ""); strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("empty report list must be a JSON array: %s", w.Body)
+	}
+	// The response is the stored project: server fields are filled in and read-only input is ignored.
+	w := do("POST", "/api/v1/admin/projects", `{"slug":"three","name":"Three","repositoryUrl":"","runCount":99}`)
+	if body := w.Body.String(); w.Code != http.StatusCreated || !strings.Contains(body, `"ownerName":"owner"`) ||
+		strings.Contains(body, `"createdAt":0`) || !strings.Contains(body, `"runCount":0`) {
+		t.Fatalf("create project: %d %s", w.Code, body)
+	}
+
 	if w := do("DELETE", "/api/v1/admin/projects/two", ""); w.Code != http.StatusAccepted || !strings.Contains(w.Body.String(), `"deleting"`) {
 		t.Fatalf("delete project: %d %s", w.Code, w.Body)
 	}
 	if w := do("POST", "/api/v1/admin/projects/two/tokens", `{"name":"late"}`); w.Code != http.StatusConflict {
 		t.Fatalf("token for deleting project: %d", w.Code)
+	}
+
+	u.Role = model.RoleAdmin
+	if err := h.Store.SaveUser(ctx, u, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Store.AddSession(ctx, auth.Hash("api"), u.ID, "csrf", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if w := do("PUT", "/api/v1/admin/users/missing", `{"username":"ghost","role":"developer","enabled":true}`); w.Code != http.StatusNotFound {
+		t.Fatalf("update unknown user: %d %s", w.Code, w.Body)
+	}
+	// Updates merge: fields left out keep their values, so a partial body cannot disable an account.
+	w = do("POST", "/api/v1/admin/users", `{"username":"second","password":"another secure password","role":"developer","enabled":true}`)
+	var second model.User
+	if err := json.Unmarshal(w.Body.Bytes(), &second); err != nil || w.Code != http.StatusCreated {
+		t.Fatalf("create user: %d %s", w.Code, w.Body)
+	}
+	w = do("PUT", "/api/v1/admin/users/"+second.ID, `{"role":"admin"}`)
+	if saved, err := h.Store.User(ctx, second.ID); err != nil || w.Code != http.StatusOK ||
+		saved.Username != "second" || saved.Role != model.RoleAdmin || !saved.Enabled {
+		t.Fatalf("partial user update: %d %s %+v", w.Code, w.Body, saved)
+	}
+	if w := do("PUT", "/api/v1/admin/users/"+second.ID, `{"username":"owner"}`); w.Code != http.StatusConflict {
+		t.Fatalf("duplicate username: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestReportListLinksToNextPage(t *testing.T) {
+	h, _, _ := testHub(t)
+	ctx := context.Background()
+	var last model.Run
+	for i := range store.RunsPageSize + 1 {
+		run, err := h.Store.Reserve(ctx, model.Run{ID: fmt.Sprintf("run-%d", i), ProjectSlug: "one", Branch: "a b"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			last = run // the oldest report on the first, newest-first page
+		}
+	}
+	w := request(h.Portal(), "GET", "/api/v1/projects/one/reports?branch=a+b", "", nil)
+	want := fmt.Sprintf(`</api/v1/projects/one/reports?before=%d&branch=a+b>; rel="next"`, last.Sequence)
+	if got := w.Header().Get("Link"); got != want {
+		t.Fatalf("first page link: %q, want %q", got, want)
+	}
+	w = request(h.Portal(), "GET", fmt.Sprintf("/api/v1/projects/one/reports?branch=a+b&before=%d", last.Sequence), "", nil)
+	if got := w.Header().Get("Link"); got != "" || !strings.Contains(w.Body.String(), `"run-0"`) {
+		t.Fatalf("last page: link %q body %s", got, w.Body)
+	}
+}
+
+func TestSummaryKeepsPublisherMetadata(t *testing.T) {
+	h, _, _ := testHub(t)
+	token := credential(t, h, "one")
+	create(t, h, token, "meta")
+	if w := request(h.Reports(), "POST", "/api/reports/meta/metadata", token, []byte(`{"commitSha":"sent"}`)); w.Code != http.StatusOK {
+		t.Fatalf("metadata: %d %s", w.Code, w.Body)
+	}
+	summary := `{"stats":{"total":3,"passed":3},"ci":{"commitSha":"from-summary","targetBranch":"main"}}`
+	if w := request(h.Reports(), "PUT", "/api/reports/meta/files?path=summary.json", token, []byte(summary)); w.Code != http.StatusOK {
+		t.Fatalf("summary: %d %s", w.Code, w.Body)
+	}
+	run := mustRun(t, h, "meta")
+	if run.Summary.Total != 3 || run.Metadata.CommitSHA != "sent" || run.Metadata.TargetBranch != "main" {
+		t.Fatalf("summary replaced publisher metadata: %+v %+v", run.Summary, run.Metadata)
 	}
 }

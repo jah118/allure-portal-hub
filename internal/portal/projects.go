@@ -53,11 +53,22 @@ func (p *Portal) listReports(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	runs, err := p.store.Runs(r.Context(), project.Slug, r.URL.Query().Get("branch"), before)
+	query := r.URL.Query()
+	before, _ := strconv.ParseInt(query.Get("before"), 10, 64)
+	runs, err := p.store.Runs(r.Context(), project.Slug, query.Get("branch"), before)
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
 		return
+	}
+	next, err := p.nextPage(r.Context(), project.Slug, query.Get("branch"), runs)
+	if err != nil {
+		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
+		return
+	}
+	if next != 0 {
+		// Clients follow the link instead of guessing from the page size.
+		query.Set("before", strconv.FormatInt(next, 10))
+		w.Header().Set("Link", "<"+r.URL.Path+"?"+query.Encode()+`>; rel="next"`)
 	}
 	httpjson.Write(w, http.StatusOK, runs)
 }
@@ -95,8 +106,8 @@ func (p *Portal) activeProject(ctx context.Context, user model.User, slug string
 }
 
 // saveProject validates and stores submitted settings. Only administrators choose owners; a new
-// project belongs to its creator and an existing one keeps its slug. The returned project is the
-// normalized submission, also on failure, so forms can show it again.
+// project belongs to its creator and an existing one keeps its slug. On failure the returned project
+// is the normalized submission, so forms can show it again.
 func (p *Portal) saveProject(ctx context.Context, user model.User, current, submitted model.Project, create bool) (model.Project, error) {
 	project := submitted
 	owner := current.OwnerID
@@ -132,7 +143,8 @@ func (p *Portal) saveProject(ctx context.Context, user model.User, current, subm
 	if err := p.store.SaveProject(ctx, project, create); err != nil {
 		return project, fail(http.StatusConflict, "cannot save project")
 	}
-	return project, nil
+	// Answer with the stored row: it has the server's fields and none of the caller's read-only ones.
+	return p.store.Project(ctx, project.Slug)
 }
 
 // removeProject revokes the project's tokens and hides it; reconciliation deletes its reports.

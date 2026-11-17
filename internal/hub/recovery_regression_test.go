@@ -54,18 +54,23 @@ func TestReconcileResumesAfterDeadline(t *testing.T) {
 			if _, err := h.Store.DB.Exec("UPDATE reports SET updated_at=? WHERE id='abandoned'", time.Now().Add(-25*time.Hour).Unix()); err != nil {
 				t.Fatal(err)
 			}
+			// The slow request ends its pass itself, so no wall-clock deadline can also cut off
+			// the fast items on a loaded machine.
+			var endPass context.CancelFunc
 			h.Storage.HTTP.Transport = completionTransport(func(r *http.Request) (*http.Response, error) {
 				if (slow == "probe" && r.URL.Path == "/slow-ready") || (slow == "project" && r.URL.Path == "/api/projects/main-branch") {
+					endPass()
 					<-r.Context().Done()
 					return nil, r.Context().Err()
 				}
 				return http.DefaultTransport.RoundTrip(r)
 			})
 			for i := 0; i < 5 && mustRun(t, h, "abandoned").State != "deleted"; i++ {
-				ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+				var ctx context.Context
+				ctx, endPass = context.WithCancel(context.Background())
 				err := h.Reconcile(ctx)
-				cancel()
-				if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+				endPass()
+				if err != nil && !errors.Is(err, context.Canceled) {
 					t.Fatal(err)
 				}
 			}

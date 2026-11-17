@@ -75,14 +75,14 @@ func addPublicationError(ctx context.Context, tx *sql.Tx) error {
 
 type scanner interface{ Scan(...any) error }
 
-// collect scans every row returned by query.
+// collect scans every row returned by query. No rows is an empty slice, which encodes as [] rather than null.
 func collect[T any](ctx context.Context, db *sql.DB, scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []T
+	items := []T{}
 	for rows.Next() {
 		item, err := scan(rows)
 		if err != nil {

@@ -32,7 +32,7 @@ type publisher struct {
 type publishHandler func(w http.ResponseWriter, r *http.Request, p publisher)
 
 // publish registers a CI endpoint that holds the publishing lock (lock returns its release) and
-// requires a valid project token.
+// requires a valid project token. Uploads pass unlocked and lock after staging their body.
 func (g *Gateway) publish(mux *http.ServeMux, pattern string, lock func() func(), handle publishHandler) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		defer lock()()
@@ -110,8 +110,13 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 	}
 	ctx := r.Context()
 	saved, err := g.store.Reserve(ctx, model.Run{ID: in.ID, ProjectSlug: p.project.Slug, Branch: in.Branch, Name: in.Name})
-	if err != nil {
+	if errors.Is(err, store.ErrConflict) {
 		httpjson.Error(w, http.StatusConflict, "report UUID is already bound to another project or branch")
+		return
+	}
+	if err != nil {
+		slog.Error("reserve report", "error", err)
+		httpjson.Error(w, http.StatusInternalServerError, "cannot record publication")
 		return
 	}
 	if saved.State != model.StateDraft && saved.State != model.StateFailed {

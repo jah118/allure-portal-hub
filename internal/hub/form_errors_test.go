@@ -31,10 +31,10 @@ func TestManagementFormErrorsKeepHTMLAndSubmittedValues(t *testing.T) {
 			[]string{`action="/admin/projects"`, `value="one"`, `value="My submitted project"`, `value="feature/test"`, "project slug is already in use"}},
 		{"project validation", "/admin/projects/one", url.Values{"slug": {"ignored"}, "name": {"Updated project name"}, "defaultBranch": {" main"}, "enabled": {"on"}}, 400,
 			[]string{`action="/admin/projects/one"`, `value="Updated project name"`, `value=" main"`, "main branch must contain"}},
-		{"create person", "/admin/users", url.Values{"username": {"owner"}, "password": {"private password not echoed"}, "role": {"admin"}, "enabled": {"on"}}, 400,
-			[]string{`action="/admin/users"`, `name="username" value="owner"`, "cannot save user"}},
+		{"create person", "/admin/users", url.Values{"username": {"owner"}, "password": {"private password not echoed"}, "role": {"admin"}, "enabled": {"on"}}, 409,
+			[]string{`action="/admin/users"`, `name="username" value="owner"`, "username is already in use"}},
 		{"update person", "/admin/users/" + u.ID, url.Values{"username": {"invalid username"}, "role": {"admin"}, "enabled": {"on"}}, 400,
-			[]string{`value="invalid username"`, "cannot save user"}},
+			[]string{`value="invalid username"`, "invalid username or role"}},
 		{"token outage", "/admin/projects/one/tokens", url.Values{"name": {"Preserved credential name"}}, 502,
 			[]string{`value="Preserved credential name"`, "report storage unavailable"}},
 	} {
