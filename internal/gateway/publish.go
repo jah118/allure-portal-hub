@@ -162,9 +162,18 @@ func (g *Gateway) history(w http.ResponseWriter, r *http.Request, p publisher) {
 	q := r.URL.Query()
 	slug := p.project.Slug
 	if p.shared {
-		// A project that does not exist yet simply has no history.
 		if slug = model.SlugFrom(q.Get("repo")); slug == "" {
 			httpjson.Error(w, http.StatusBadRequest, "repo is required with the shared token")
+			return
+		}
+		// A project that does not exist yet simply has no history; an existing one must accept publications.
+		project, err := g.store.Project(r.Context(), slug)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			httpjson.Error(w, http.StatusInternalServerError, "cannot resolve project")
+			return
+		}
+		if err == nil && (!project.Enabled || project.Deleting) {
+			httpjson.Error(w, http.StatusForbidden, "project does not accept publications")
 			return
 		}
 	}

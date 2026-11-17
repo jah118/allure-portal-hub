@@ -202,6 +202,9 @@ func TestSharedTokenCreatesProjects(t *testing.T) {
 	if w := request(reports, "PUT", "/api/reports/uuid-one/files?path=index.html", shared, []byte("late")); w.Code != 404 {
 		t.Fatalf("shared upload to disabled project: %d", w.Code)
 	}
+	if w := request(reports, "GET", "/api/history?repo=one", shared, nil); w.Code != 403 {
+		t.Fatalf("shared history of disabled project: %d", w.Code)
+	}
 
 	h.Config.AutoCreateProjects = false
 	if code := newReport(shared, "uuid-flag", "another"); code != 401 {
