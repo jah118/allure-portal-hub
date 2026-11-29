@@ -35,8 +35,77 @@ jobs:
         run: go generate ./internal/api && git diff --exit-code -- internal/api
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-      - run: go test -race ./... -count=1 -timeout 10m
-      - run: npm test
+      - name: Run Go unit tests
+        if: "!cancelled()"
+        id: go-tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/allure-results/go"
+          go run gotest.tools/gotestsum@v1.13.0 --junitfile "$RUNNER_TEMP/allure-results/go/go-junit.xml" -- -race ./... -count=1 -timeout 10m
+      - name: Run Node unit tests
+        if: "!cancelled()"
+        id: node-tests
+        env:
+          ALLURE_RESULTS_DIR: ${{ runner.temp }}/allure-results/node
+        run: npm run test:ci
+      - name: Generate combined Allure report
+        if: "!cancelled()"
+        id: report
+        run: |
+          results=()
+          go_results="$RUNNER_TEMP/allure-results/go"
+          node_results="$RUNNER_TEMP/allure-results/node"
+          if grep -q '<testcase ' "$go_results/go-junit.xml" 2>/dev/null; then
+            results+=("$go_results")
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+          if compgen -G "$node_results/*-result.json" >/dev/null; then
+            results+=("$node_results")
+            echo "node=true" >> "$GITHUB_OUTPUT"
+          fi
+          if (( ${#results[@]} )); then
+            npx --no-install allure awesome --single-file --name 'Unit tests' \
+              --output "$RUNNER_TEMP/allure-report" "${results[@]}"
+            mv "$RUNNER_TEMP/allure-report/index.html" "$RUNNER_TEMP/allure-report/allure-report.html"
+            echo "html=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload standalone Allure report
+        if: ${{ !cancelled() && steps.report.outputs.html == 'true' }}
+        id: html
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/allure-report/allure-report.html
+          archive: false
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
+      - name: Summarize unit tests
+        if: "!cancelled()"
+        env:
+          GO_RESULTS: ${{ steps.report.outputs.go }}
+          NODE_RESULTS: ${{ steps.report.outputs.node }}
+          GO_OUTCOME: ${{ steps.go-tests.outcome }}
+          NODE_OUTCOME: ${{ steps.node-tests.outcome }}
+          REPORT_URL: ${{ steps.html.outputs.artifact-url }}
+        run: |
+          summary="$RUNNER_TEMP/allure-report/summary.json"
+          {
+            echo '## Unit tests'
+            echo
+            if [[ -s "$summary" ]]; then
+              jq -r '.stats | "**\(.total) tests** · \(.passed // 0) passed · \(.failed // 0) failed · \(.broken // 0) broken · \(.skipped // 0) skipped · \(.unknown // 0) unknown"' "$summary"
+            fi
+            if [[ -n "$REPORT_URL" ]]; then
+              printf ' · [Full Allure report](%s)\n' "$REPORT_URL"
+            else
+              echo 'Full Allure report unavailable.'
+            fi
+            echo
+            printf -- '- Go suite: %s\n' "$GO_OUTCOME"
+            printf -- '- Node suite: %s\n' "$NODE_OUTCOME"
+            if [[ "$GO_RESULTS" != true ]]; then echo '- Go results missing.'; fi
+            if [[ "$NODE_RESULTS" != true ]]; then echo '- Node results missing.'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$GO_RESULTS" == true && "$NODE_RESULTS" == true ]]
       - run: npm audit --audit-level=high
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   containers:
