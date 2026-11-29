@@ -76,7 +76,8 @@ if (process.argv[2] === "setup") {
   for (const dir of ["allure-report", "allure-report-cli"]) {
     assert.match(await readFile(`${dir}/index.html`, "utf8"), /"ci":\{"type":"github"/, dir);
   }
-  const run = runs.find((r) => r.name !== "CLI example");
+  // Allure appends the PR name to report names on PRs.
+  const run = runs.find((r) => !r.name.startsWith("CLI example"));
   const repository = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
   const expected = {
     commitSha: pr ? pr.head.sha : env.GITHUB_SHA,
