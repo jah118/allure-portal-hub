@@ -71,9 +71,7 @@ if (process.argv[2] === "setup") {
   const expected = {
     commitSha: pr ? pr.head.sha : env.GITHUB_SHA,
     buildUrl: `${repository}/actions/runs/${env.GITHUB_RUN_ID}`,
-    prNumber: pr ? String(pr.number) : "",
     prUrl: pr ? `${repository}/pull/${pr.number}` : "",
-    targetBranch: pr ? pr.base.ref : "",
   };
   const reports = [
     ["allure-report", "github"],
@@ -93,8 +91,17 @@ if (process.argv[2] === "setup") {
     byId.delete(id);
     assert.equal(run.state, "ready", dir);
     assert.equal(run.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME, dir);
-    const actual = Object.fromEntries(Object.keys(expected).map((k) => [k, run.metadata[k] || ""]));
-    assert.deepEqual(actual, expected, dir);
+    // The publisher explicitly records the PR number and target. The CLI summary supplies the URL.
+    const publisherPR = pr && dir !== "allure-report-cli";
+    const expectedMetadata = {
+      ...expected,
+      prNumber: publisherPR ? String(pr.number) : "",
+      targetBranch: publisherPR ? pr.base.ref : "",
+    };
+    const actual = Object.fromEntries(
+      Object.keys(expectedMetadata).map((key) => [key, run.metadata[key] || ""]),
+    );
+    assert.deepEqual(actual, expectedMetadata, dir);
     assert.ok(
       (await readFile(`${dir}/index.html`, "utf8")).includes(`"ci":{"type":"${type}"`),
       `${dir} uses the ${type} detector`,
