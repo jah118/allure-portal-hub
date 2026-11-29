@@ -124,6 +124,8 @@ Java is not needed on the server.
 For GitHub, include a pinned `allure` CLI in your test project's lockfile and copy
 [ci/allurerc.mjs](ci/allurerc.mjs) to `allurerc.mjs` in that project.
 This repository's composite action also runs on GitHub, checked by the [Action workflow](.github/workflows/action.yaml).
+That workflow's bot comment summarizes a one-test publication smoke test. It omits report links
+because its disposable portal is only reachable inside the runner; deployed reports keep their links.
 GitHub limits:
 
 - Allure finds no branch for tag builds, so the hub rejects the CLI example's tag reports with HTTP 400.

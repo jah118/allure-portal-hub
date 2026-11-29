@@ -15,6 +15,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: action-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   publish:
     runs-on: ubuntu-24.04
@@ -39,10 +42,14 @@ jobs:
           # GitHub has no publisher comments; the step must log a skip and still pass.
           comment-token: unused-on-github
       - run: node test/integration/github-action.mjs verify
+      - name: Prepare summary without disposable report links
+        run: node test/integration/github-action.mjs comment
       - name: PR summary
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
         with:
-          report-directory: allure-report
+          report-directory: allure-comment
       - if: failure()
         run: docker compose logs --tail 50
+      - if: always()
+        run: docker compose down -v
