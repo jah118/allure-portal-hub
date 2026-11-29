@@ -124,12 +124,14 @@ Java is not needed on the server.
 For GitHub, include a pinned `allure` CLI in your test project's lockfile and copy
 [ci/allurerc.mjs](ci/allurerc.mjs) to `allurerc.mjs` in that project.
 This repository's composite action also runs on GitHub, checked by the [Action workflow](.github/workflows/action.yaml).
+That workflow's bot comment summarizes a one-test publication smoke test. It omits report links
+because its disposable portal is only reachable inside the runner; deployed reports keep their links.
 GitHub limits:
 
-- Allure names no branch for tag builds. The CLI example and the composite action pass the tag name in `GITHUB_HEAD_REF`,
-  so tags publish under it as GitHub builds. GitHub ignores that variable under a step's `env`, so the example sets it
-  in the command. If Allure still names no branch, the composite action falls back to an adapter, and the report shows
-  a Drone icon.
+- The CLI example and the composite action publish tags as GitHub builds. They put the tag in `GITHUB_HEAD_REF`
+  so Allure uses it as the branch, and clear `GITHUB_REF_NAME` to avoid false PR links for tags such as `123/merge`.
+  The CLI example sets these variables in the command because GitHub's runner controls them at step level.
+  If Allure still names no branch, the composite action uses the Drone adapter.
 - The composite action cannot comment on GitHub. It logs a skip when `comment-token` is set; use the official action.
 
 **The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.

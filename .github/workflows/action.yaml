@@ -9,12 +9,16 @@ on:
       - package.json
       - package-lock.json
       - .github/workflows/action.yaml
+      - docs/examples/github-actions.yaml
       - test/integration/github-action.mjs
   pull_request:
     paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: action-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   publish:
     runs-on: ubuntu-24.04
@@ -38,19 +42,34 @@ jobs:
           token: ${{ steps.portal.outputs.token }}
           # GitHub has no publisher comments; the step must log a skip and still pass.
           comment-token: unused-on-github
-      # The publishing step from docs/examples/github-actions.yaml, with the Allure the action installed.
       - name: Publish with the CLI example
         run: |
-          GITHUB_HEAD_REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
-            npx --no-install allure generate allure-results --config ci/allurerc.mjs --output allure-report-cli --clean
+          example=$(mktemp -d .cli-example.XXXXXX)
+          cp ci/allurerc.mjs "$example/"
+          cp -R allure-results "$example/"
+          ruby -ryaml -e '
+            steps = YAML.safe_load_file(ARGV.fetch(0), aliases: true).fetch("jobs").fetch("tests").fetch("steps")
+            puts steps.find { |step| step["name"] == "Generate and publish" }.fetch("run")
+          ' docs/examples/github-actions.yaml > "$RUNNER_TEMP/publish-example.sh"
+          (cd "$example" && bash -eo pipefail "$RUNNER_TEMP/publish-example.sh")
+          mv "$example/allure-report" allure-report-cli
         env:
           ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
-          ALLURE_REPORT_NAME: CLI example
+      - name: Verify the tag fallback with incomplete GitHub ref metadata
+        if: github.ref_type == 'tag'
+        run: GITHUB_REF= GITHUB_REF_TYPE= GITHUB_HEAD_REF= node ci/publish.mjs
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+          ALLURE_OUTPUT: allure-report-fallback
       - run: node test/integration/github-action.mjs verify
+      - name: Prepare summary without disposable report links
+        run: node test/integration/github-action.mjs comment
       - name: PR summary
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
         with:
-          report-directory: allure-report
+          report-directory: allure-comment
       - if: failure()
         run: docker compose logs --tail 50
+      - if: always()
+        run: docker compose down -v

@@ -1,3 +1,5 @@
+import { detect } from "@allurereport/ci";
+
 // Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
 // then treat them as GitHub and build GitHub links.
 export function nativeCi(env) {
@@ -5,11 +7,36 @@ export function nativeCi(env) {
   return env.GITHUB_ACTIONS === "true" || Boolean(env.GITLAB_CI);
 }
 
-// Allure's GitHub detector names no branch for tags, which the hub rejects, but it reads
-// GITHUB_HEAD_REF first. Passing the tag name there keeps GitHub detection for tag builds.
 export function githubTagEnv(env) {
-  const tag = nativeCi(env) && env.GITHUB_REF_TYPE === "tag" && !env.GITHUB_HEAD_REF;
-  return tag ? { GITHUB_HEAD_REF: env.GITHUB_REF_NAME } : {};
+  const tagPrefix = "refs/tags/";
+  const tagRef = env.GITHUB_REF?.startsWith(tagPrefix);
+  if (
+    env.GITHUB_ACTIONS !== "true" ||
+    !nativeCi(env) ||
+    (env.GITHUB_REF_TYPE !== "tag" && !tagRef)
+  ) {
+    return {};
+  }
+  const tag = env.GITHUB_REF_NAME || (tagRef ? env.GITHUB_REF.slice(tagPrefix.length) : "");
+  // Allure reads HEAD_REF for the branch and misidentifies REF_NAME values like 123/merge as PRs.
+  return tag ? { GITHUB_HEAD_REF: tag, GITHUB_REF_NAME: "" } : {};
+}
+
+export function detectNativeMetadata(env, overrides) {
+  if (!nativeCi(env)) return undefined;
+  // Allure reads process.env through synchronous descriptor getters.
+  const original = Object.keys(overrides).map((key) => [key, process.env[key]]);
+  try {
+    Object.assign(process.env, overrides);
+    const ci = detect();
+    if (ci.type === "github" && !ci.sourceBranch) return undefined;
+    return allureMetadata(ci);
+  } finally {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 }
 
 // Maps the descriptor from Allure's detect() for CI systems it supports natively.
@@ -93,7 +120,10 @@ export function metadata(env, event = {}) {
     throw new Error("Invalid CI repository URL or owner/repository");
   }
   const repository = repositoryUrl.replace(/\/$/, "");
-  const forge = forgeType(env, url.hostname);
+  const forge =
+    !woodpecker && env.GITHUB_ACTIONS === "true" && nativeCi(env)
+      ? "github"
+      : forgeType(env, url.hostname);
   return {
     repo,
     branch: source,

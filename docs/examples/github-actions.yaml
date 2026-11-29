@@ -20,10 +20,12 @@ jobs:
       # allurerc.mjs is a copy of this repository's ci/allurerc.mjs; it enables publishing with ALLURE_TOKEN.
       - name: Generate and publish
         if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-        # Allure names no branch for tags but reads GITHUB_HEAD_REF first. GitHub ignores it under env.
+        # Allure reads GITHUB_HEAD_REF for the branch and treats ref names like 123/merge as PRs.
         run: |
-          GITHUB_HEAD_REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
-            npx --no-install allure generate allure-results --config allurerc.mjs --output allure-report --clean
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            export GITHUB_HEAD_REF="$GITHUB_REF_NAME" GITHUB_REF_NAME=
+          fi
+          npx --no-install allure generate allure-results --config allurerc.mjs --output allure-report --clean
         env:
           ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
       - name: PR summary

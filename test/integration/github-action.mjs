@@ -1,11 +1,11 @@
-// Checks what this repository's action.yml publishes on real GitHub Actions, against GitHub's own
-// context. .github/workflows/action.yaml runs it around the action step:
+// Checks the composite action and CLI example on real GitHub Actions against GitHub's own context.
 //
 //   node test/integration/github-action.mjs setup    # project token output and a passed result
-//   node test/integration/github-action.mjs verify   # the portal run's branch and CI metadata
+//   node test/integration/github-action.mjs verify   # the published reports' branches and CI metadata
+//   node test/integration/github-action.mjs comment  # a summary without disposable report links
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 
 const portal = "http://localhost:8080";
 const env = process.env;
@@ -62,22 +62,11 @@ if (process.argv[2] === "setup") {
       stop: Date.now() + 10,
     }),
   );
-} else {
+} else if (process.argv[2] === "verify") {
+  const { createReportContext } = await import("@allurereport/ci/report-context");
   const pr = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8")).pull_request;
   const runs = await json(`${portal}/api/v1/projects/action/reports`);
   console.log(JSON.stringify(runs, null, 2));
-  // One run from the action, one from the CLI example.
-  assert.equal(runs.length, 2);
-  for (const r of runs) {
-    assert.equal(r.state, "ready");
-    // Pushes and tags publish under the pushed ref's name, PRs under their head branch.
-    assert.equal(r.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME, r.name);
-  }
-  for (const dir of ["allure-report", "allure-report-cli"]) {
-    assert.match(await readFile(`${dir}/index.html`, "utf8"), /"ci":\{"type":"github"/, dir);
-  }
-  // Allure appends the PR name to report names on PRs.
-  const run = runs.find((r) => !r.name.startsWith("CLI example"));
   const repository = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
   const expected = {
     commitSha: pr ? pr.head.sha : env.GITHUB_SHA,
@@ -86,8 +75,58 @@ if (process.argv[2] === "setup") {
     prUrl: pr ? `${repository}/pull/${pr.number}` : "",
     targetBranch: pr ? pr.base.ref : "",
   };
-  const actual = Object.fromEntries(Object.keys(expected).map((k) => [k, run.metadata[k] || ""]));
-  assert.deepEqual(actual, expected);
+  const reports = [
+    ["allure-report", "github"],
+    ["allure-report-cli", "github"],
+  ];
+  if (env.GITHUB_REF_TYPE === "tag") reports.push(["allure-report-fallback", "drone"]);
+  assert.equal(runs.length, reports.length);
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  for (const [dir, type] of reports) {
+    const { reports: generated } = await createReportContext(dir);
+    assert.equal(generated.length, 1, dir);
+    const [report] = generated;
+    assert.ok(report.published && report.remoteHref, `${dir} published a report`);
+    const id = new URL(report.remoteHref).pathname.split("/")[1];
+    const run = byId.get(id);
+    assert.ok(run, `${dir} has its own portal run`);
+    byId.delete(id);
+    assert.equal(run.state, "ready", dir);
+    assert.equal(run.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME, dir);
+    const actual = Object.fromEntries(Object.keys(expected).map((k) => [k, run.metadata[k] || ""]));
+    assert.deepEqual(actual, expected, dir);
+    assert.ok(
+      (await readFile(`${dir}/index.html`, "utf8")).includes(`"ci":{"type":"${type}"`),
+      `${dir} uses the ${type} detector`,
+    );
+  }
   assert.match(await readFile("allure-report/summary.md", "utf8"), /\S/);
-  console.log("The action and CLI example published as GitHub under the expected branch.");
+} else if (process.argv[2] === "comment") {
+  // setup runs before the composite action installs these dependencies.
+  const { createReportContext } = await import("@allurereport/ci/report-context");
+  const { renderReportSummaryMarkdown } = await import("@allurereport/ci/report-markdown");
+  // The official action reads summary.json, not summary.md. Keep the publication evidence intact.
+  const original = await createReportContext("allure-report");
+  assert.equal(original.reports.length, 1);
+  assert.equal(original.totals.stats.passed, 1);
+  await cp("allure-report", "allure-comment", { recursive: true });
+  for (const report of (await createReportContext("allure-comment")).reports) {
+    const summary = JSON.parse(await readFile(report.summaryFile, "utf8"));
+    delete summary.remoteHref;
+    delete summary.href;
+    await writeFile(report.summaryFile, JSON.stringify(summary));
+  }
+  const context = await createReportContext("allure-comment");
+  assert.deepEqual(context.totals, original.totals);
+  const markdown = renderReportSummaryMarkdown(context);
+  assert.doesNotMatch(markdown, /localhost|127\.0\.0\.1/);
+  await writeFile("allure-comment/summary.md", markdown);
+  await appendFile(
+    env.GITHUB_STEP_SUMMARY,
+    "## GitHub action smoke test\n\nThe report was published to a disposable portal. " +
+      "Report links are omitted because that portal is only reachable inside this job.\n\n" +
+      markdown,
+  );
+} else {
+  throw new Error("Expected setup, verify, or comment");
 }
