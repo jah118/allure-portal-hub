@@ -128,8 +128,10 @@ That workflow's bot comment summarizes a one-test publication smoke test. It omi
 because its disposable portal is only reachable inside the runner; deployed reports keep their links.
 GitHub limits:
 
-- Allure finds no branch for tag builds, so the hub rejects the CLI example's tag reports with HTTP 400.
-  The composite action publishes them under the tag name, and those reports show a Drone icon.
+- The CLI example and the composite action publish tags as GitHub builds. They put the tag in `GITHUB_HEAD_REF`
+  so Allure uses it as the branch, and clear `GITHUB_REF_NAME` to avoid false PR links for tags such as `123/merge`.
+  The CLI example sets these variables in the command because GitHub's runner controls them at step level.
+  If Allure still names no branch, the composite action uses the Drone adapter.
 - The composite action cannot comment on GitHub. It logs a skip when `comment-token` is set; use the official action.
 
 **The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.

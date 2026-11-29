@@ -9,6 +9,7 @@ on:
       - package.json
       - package-lock.json
       - .github/workflows/action.yaml
+      - docs/examples/github-actions.yaml
       - test/integration/github-action.mjs
   pull_request:
     paths: *paths
@@ -41,6 +42,25 @@ jobs:
           token: ${{ steps.portal.outputs.token }}
           # GitHub has no publisher comments; the step must log a skip and still pass.
           comment-token: unused-on-github
+      - name: Publish with the CLI example
+        run: |
+          example=$(mktemp -d .cli-example.XXXXXX)
+          cp ci/allurerc.mjs "$example/"
+          cp -R allure-results "$example/"
+          ruby -ryaml -e '
+            steps = YAML.safe_load_file(ARGV.fetch(0), aliases: true).fetch("jobs").fetch("tests").fetch("steps")
+            puts steps.find { |step| step["name"] == "Generate and publish" }.fetch("run")
+          ' docs/examples/github-actions.yaml > "$RUNNER_TEMP/publish-example.sh"
+          (cd "$example" && bash -eo pipefail "$RUNNER_TEMP/publish-example.sh")
+          mv "$example/allure-report" allure-report-cli
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+      - name: Verify the tag fallback with incomplete GitHub ref metadata
+        if: github.ref_type == 'tag'
+        run: GITHUB_REF= GITHUB_REF_TYPE= GITHUB_HEAD_REF= node ci/publish.mjs
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+          ALLURE_OUTPUT: allure-report-fallback
       - run: node test/integration/github-action.mjs verify
       - name: Prepare summary without disposable report links
         run: node test/integration/github-action.mjs comment

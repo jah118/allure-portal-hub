@@ -1,14 +1,50 @@
-// Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
-// then treat them as GitHub and build GitHub links. Allure's GitHub detector reports no branch for
-// tags, which the hub rejects, so tag builds use the adapter and publish under the tag name.
+import { detect } from "@allurereport/ci";
+
+// Gitea and Forgejo also set GITHUB_ACTIONS, so check their own variables first.
+function actionsForge(env) {
+  if (env.FORGEJO_ACTIONS === "true") return "forgejo";
+  if (env.GITEA_ACTIONS === "true" || (env.GITEA_REPOSITORY && env.GITEA_SERVER_URL))
+    return "gitea";
+  return env.GITHUB_ACTIONS === "true" ? "github" : "";
+}
+
 export function nativeCi(env) {
-  if (env.GITEA_ACTIONS === "true" || env.FORGEJO_ACTIONS === "true") return false;
-  return (env.GITHUB_ACTIONS === "true" && env.GITHUB_REF_TYPE !== "tag") || Boolean(env.GITLAB_CI);
+  const forge = actionsForge(env);
+  return forge ? forge === "github" : Boolean(env.GITLAB_CI);
+}
+
+export function githubTagEnv(env) {
+  const tagPrefix = "refs/tags/";
+  const tagRef = env.GITHUB_REF?.startsWith(tagPrefix);
+  if (actionsForge(env) !== "github" || (env.GITHUB_REF_TYPE !== "tag" && !tagRef)) {
+    return {};
+  }
+  const tag = env.GITHUB_REF_NAME || (tagRef ? env.GITHUB_REF.slice(tagPrefix.length) : "");
+  // Allure reads HEAD_REF for the branch and misidentifies REF_NAME values like 123/merge as PRs.
+  return tag ? { GITHUB_HEAD_REF: tag, GITHUB_REF_NAME: "" } : {};
+}
+
+export function detectNativeMetadata(env, overrides) {
+  if (!nativeCi(env)) return undefined;
+  // Allure reads process.env through synchronous descriptor getters.
+  const original = Object.keys(overrides).map((key) => [key, process.env[key]]);
+  try {
+    Object.assign(process.env, overrides);
+    const ci = detect();
+    if (ci.type === "github" && !ci.sourceBranch) return undefined;
+    return allureMetadata(ci);
+  } finally {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 }
 
 // Maps the descriptor from Allure's detect() for CI systems it supports natively.
 export function allureMetadata(ci) {
   return {
+    native: true,
     repo: ci.repository?.slug || "",
     branch: ci.sourceBranch || "",
     targetBranch: ci.targetBranch || "",
@@ -86,7 +122,7 @@ export function metadata(env, event = {}) {
     throw new Error("Invalid CI repository URL or owner/repository");
   }
   const repository = repositoryUrl.replace(/\/$/, "");
-  const forge = forgeType(env, url.hostname);
+  const forge = (!woodpecker && actionsForge(env)) || forgeType(env, url.hostname);
   return {
     repo,
     branch: source,
@@ -107,7 +143,7 @@ export function metadata(env, event = {}) {
 export function ciEnvironment(env, m) {
   const nativeLocal =
     !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
-  if (nativeLocal || nativeCi(env)) return { ...env };
+  if (nativeLocal || m.native) return { ...env };
   return {
     ...env,
     DRONE_SYSTEM_HOST: new URL(m.repositoryUrl).host,

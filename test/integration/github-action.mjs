@@ -1,8 +1,7 @@
-// Checks what this repository's action.yml publishes on real GitHub Actions, against GitHub's own
-// context. .github/workflows/action.yaml runs it around the action step:
+// Checks the composite action and CLI example on real GitHub Actions against GitHub's own context.
 //
 //   node test/integration/github-action.mjs setup    # project token output and a passed result
-//   node test/integration/github-action.mjs verify   # the portal run's branch and CI metadata
+//   node test/integration/github-action.mjs verify   # the published reports' branches and CI metadata
 //   node test/integration/github-action.mjs comment  # a summary without disposable report links
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -64,26 +63,51 @@ if (process.argv[2] === "setup") {
     }),
   );
 } else if (process.argv[2] === "verify") {
+  const { createReportContext } = await import("@allurereport/ci/report-context");
   const pr = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8")).pull_request;
   const runs = await json(`${portal}/api/v1/projects/action/reports`);
   console.log(JSON.stringify(runs, null, 2));
-  assert.equal(runs.length, 1);
-  const [run] = runs;
-  assert.equal(run.state, "ready");
-  // Pushes and tags publish under the pushed ref's name, PRs under their head branch.
-  assert.equal(run.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME);
   const repository = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
   const expected = {
     commitSha: pr ? pr.head.sha : env.GITHUB_SHA,
     buildUrl: `${repository}/actions/runs/${env.GITHUB_RUN_ID}`,
-    prNumber: pr ? String(pr.number) : "",
     prUrl: pr ? `${repository}/pull/${pr.number}` : "",
-    targetBranch: pr ? pr.base.ref : "",
   };
-  const actual = Object.fromEntries(Object.keys(expected).map((k) => [k, run.metadata[k] || ""]));
-  assert.deepEqual(actual, expected);
+  const reports = [
+    ["allure-report", "github"],
+    ["allure-report-cli", "github"],
+  ];
+  if (env.GITHUB_REF_TYPE === "tag") reports.push(["allure-report-fallback", "drone"]);
+  assert.equal(runs.length, reports.length);
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  for (const [dir, type] of reports) {
+    const { reports: generated } = await createReportContext(dir);
+    assert.equal(generated.length, 1, dir);
+    const [report] = generated;
+    assert.ok(report.published && report.remoteHref, `${dir} published a report`);
+    const id = new URL(report.remoteHref).pathname.split("/")[1];
+    const run = byId.get(id);
+    assert.ok(run, `${dir} has its own portal run`);
+    byId.delete(id);
+    assert.equal(run.state, "ready", dir);
+    assert.equal(run.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME, dir);
+    // The publisher explicitly records the PR number and target. The CLI summary supplies the URL.
+    const publisherPR = pr && dir !== "allure-report-cli";
+    const expectedMetadata = {
+      ...expected,
+      prNumber: publisherPR ? String(pr.number) : "",
+      targetBranch: publisherPR ? pr.base.ref : "",
+    };
+    const actual = Object.fromEntries(
+      Object.keys(expectedMetadata).map((key) => [key, run.metadata[key] || ""]),
+    );
+    assert.deepEqual(actual, expectedMetadata, dir);
+    assert.ok(
+      (await readFile(`${dir}/index.html`, "utf8")).includes(`"ci":{"type":"${type}"`),
+      `${dir} uses the ${type} detector`,
+    );
+  }
   assert.match(await readFile("allure-report/summary.md", "utf8"), /\S/);
-  console.log("action.yml published the expected GitHub branch and CI metadata.");
 } else if (process.argv[2] === "comment") {
   // setup runs before the composite action installs these dependencies.
   const { createReportContext } = await import("@allurereport/ci/report-context");
