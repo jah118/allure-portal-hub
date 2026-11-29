@@ -127,8 +127,9 @@ This repository's composite action also runs on GitHub, checked by the [Action w
 GitHub limits:
 
 - Allure names no branch for tag builds. The CLI example and the composite action pass the tag name in `GITHUB_HEAD_REF`,
-  so tags publish under it as GitHub builds. If Allure still names no branch, the composite action falls back to
-  an adapter, and the report shows a Drone icon.
+  so tags publish under it as GitHub builds. GitHub ignores that variable under a step's `env`, so the example sets it
+  in the command. If Allure still names no branch, the composite action falls back to an adapter, and the report shows
+  a Drone icon.
 - The composite action cannot comment on GitHub. It logs a skip when `comment-token` is set; use the official action.
 
 **The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.
