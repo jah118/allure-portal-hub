@@ -123,6 +123,12 @@ Java is not needed on the server.
 
 For GitHub, include a pinned `allure` CLI in your test project's lockfile and copy
 [ci/allurerc.mjs](ci/allurerc.mjs) to `allurerc.mjs` in that project.
+This repository's composite action also runs on GitHub, checked by the [Action workflow](.github/workflows/action.yaml).
+GitHub limits:
+
+- Allure finds no branch for tag builds, so the hub rejects the CLI example's tag reports with HTTP 400.
+  The composite action publishes them under the tag name, and those reports show a Drone icon.
+- The composite action cannot comment on GitHub. It logs a skip when `comment-token` is set; use the official action.
 
 **The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.
 Set a deployed `REPORT_BASE_URL` before creating tokens; changing it requires replacement tokens.
