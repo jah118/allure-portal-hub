@@ -7,11 +7,11 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { detect, upsertGitlabJobNote } from "@allurereport/ci";
+import { upsertGitlabJobNote } from "@allurereport/ci";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { renderReportSummaryMarkdown } from "@allurereport/ci/report-markdown";
 import { updateComment } from "./lib/gitea.mjs";
-import { allureMetadata, ciEnvironment, metadata, nativeCi } from "./lib/metadata.mjs";
+import { ciEnvironment, detectNativeMetadata, githubTagEnv, metadata } from "./lib/metadata.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TIMEOUT_MS = 30_000;
@@ -26,12 +26,19 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
   }
   const eventPath = env.GITEA_EVENT_PATH || env.GITHUB_EVENT_PATH;
   const event = eventPath ? JSON.parse(await readFile(eventPath, "utf8")) : {};
-  const m = nativeCi(env) ? allureMetadata(detect()) : metadata(env, event);
+  const tagEnv = githubTagEnv(env);
+  const native = detectNativeMetadata(env, tagEnv);
+  const m = native ?? metadata(env, event);
   const output = resolve(env.ALLURE_OUTPUT || "allure-report");
   // A config/startup failure can leave the previous run's published summary in place.
   const previous = new Set((await createReportContext(output)).reports.map((r) => r.remoteHref));
 
-  const status = generate(env, m, args.length ? args : ["allure-results"], output);
+  const status = generate(
+    native ? { ...env, ...tagEnv } : env,
+    m,
+    args.length ? args : ["allure-results"],
+    output,
+  );
   const context = await createReportContext(output);
   const report = publishedReport(context, env.ALLURE_TOKEN, previous);
   console.log(`Published: ${report.href}`);

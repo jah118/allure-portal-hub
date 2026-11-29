@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -332,6 +332,13 @@ try {
   );
   await writeFile(join(results, "fixture-attachment.txt"), "Container attachment");
   await writeFile(join(results, "empty-attachment.txt"), "");
+  const perfStart = Date.now();
+  await writeFile(
+    join(results, "fixture-perf.json"),
+    JSON.stringify([
+      { id: "home", key: "page.load", value: 1240, start: perfStart, stop: perfStart + 1240 },
+    ]),
+  );
 
   async function publish(provider, branch, prNumber = "") {
     const vars = { ALLURE_TOKEN: token, ALLURE_COMMENT_TOKEN: gitToken };
@@ -427,6 +434,15 @@ try {
   console.log("Publishing from the CI container with both runner environments…");
   await publish("woodpecker", "main");
   const reportId = await publish("woodpecker", "feature/pr", String(pr.number));
+  // Delta and trend need the main report's metric averages back from Storage history.
+  const metrics = JSON.parse(
+    await readFile(join(workspace, "allure-report/widgets/metrics.json"), "utf8"),
+  );
+  assert.equal(metrics.current[0].key, "page.load");
+  assert.ok(
+    metrics.history.some((point) => point.metrics["page.load"] === 1240),
+    "performance metric history round-trips through the hub",
+  );
   let comments = await json(
     `${gitLocal}/api/v1/repos/ci-bot/app/issues/${pr.number}/comments`,
     git("GET"),
@@ -479,7 +495,7 @@ try {
     401,
   );
   console.log(
-    "Container integration passed: Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, restart and revocation.",
+    "Container integration passed: Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, performance metric history, restart and revocation.",
   );
 } catch (error) {
   await docker(["logs", "--tail", "25", gitea]).catch(() => {});

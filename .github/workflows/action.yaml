@@ -1,0 +1,75 @@
+# Runs this repository's action.yml on real GitHub Actions against a disposable portal, then checks
+# the published run against GitHub's own context. Tag pushes always run: GitHub skips path filters for them.
+name: Action
+on:
+  push:
+    paths: &paths
+      - action.yml
+      - ci/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/action.yaml
+      - docs/examples/github-actions.yaml
+      - test/integration/github-action.mjs
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: action-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Start a disposable portal
+        id: portal
+        run: |
+          password=$(openssl rand -hex 16)
+          printf 'ADMIN_PASSWORD=%s\nSTORAGE_BOOTSTRAP_TOKEN=%s\nSTORAGE_SIGNING_SECRET=%s\n' \
+            "$password" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+          docker compose up -d --build --wait --wait-timeout 180
+          ADMIN_PASSWORD=$password node test/integration/github-action.mjs setup
+      - uses: ./
+        with:
+          token: ${{ steps.portal.outputs.token }}
+          # GitHub has no publisher comments; the step must log a skip and still pass.
+          comment-token: unused-on-github
+      - name: Publish with the CLI example
+        run: |
+          example=$(mktemp -d .cli-example.XXXXXX)
+          cp ci/allurerc.mjs "$example/"
+          cp -R allure-results "$example/"
+          ruby -ryaml -e '
+            steps = YAML.safe_load_file(ARGV.fetch(0), aliases: true).fetch("jobs").fetch("tests").fetch("steps")
+            puts steps.find { |step| step["name"] == "Generate and publish" }.fetch("run")
+          ' docs/examples/github-actions.yaml > "$RUNNER_TEMP/publish-example.sh"
+          (cd "$example" && bash -eo pipefail "$RUNNER_TEMP/publish-example.sh")
+          mv "$example/allure-report" allure-report-cli
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+      - name: Verify the tag fallback with incomplete GitHub ref metadata
+        if: github.ref_type == 'tag'
+        run: GITHUB_REF= GITHUB_REF_TYPE= GITHUB_HEAD_REF= node ci/publish.mjs
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+          ALLURE_OUTPUT: allure-report-fallback
+      - run: node test/integration/github-action.mjs verify
+      - name: Prepare summary without disposable report links
+        run: node test/integration/github-action.mjs comment
+      - name: PR summary
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
+        with:
+          report-directory: allure-comment
+      - if: failure()
+        run: docker compose logs --tail 50
+      - if: always()
+        run: docker compose down -v
