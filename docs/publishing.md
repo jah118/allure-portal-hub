@@ -245,6 +245,13 @@ The helper prints the live URL, then updates metadata and writes `summary.md` in
 A later metadata/comment failure can leave a published report while failing the step. Generation and quality-gate
 failures also return a failing exit status. Empty results are allowed; enforce required test artifacts in the test job.
 
+## Performance metrics
+
+Allure 3 [performance metrics](https://allurereport.org/docs/performance-metrics/) work without hub setup.
+Put `*-perf.json` or `performance.json` files in the results directory, and the report adds a **Metrics** section.
+Delta and trend use the same server history as tests, so PR reports compare against the target branch.
+For titles, units, groups, and metric quality gates, add `performance` and `qualityGate` to a custom config.
+
 ## Portable reports
 
 From the hub checkout, after installing dependencies:
