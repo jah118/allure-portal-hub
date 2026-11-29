@@ -1,0 +1,48 @@
+# Runs this repository's action.yml on real GitHub Actions against a disposable portal, then checks
+# the published run against GitHub's own context. Tag pushes always run: GitHub skips path filters for them.
+name: Action
+on:
+  push:
+    paths: &paths
+      - action.yml
+      - ci/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/action.yaml
+      - test/integration/github-action.mjs
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Start a disposable portal
+        id: portal
+        run: |
+          password=$(openssl rand -hex 16)
+          printf 'ADMIN_PASSWORD=%s\nSTORAGE_BOOTSTRAP_TOKEN=%s\nSTORAGE_SIGNING_SECRET=%s\n' \
+            "$password" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+          docker compose up -d --build --wait --wait-timeout 180
+          ADMIN_PASSWORD=$password node test/integration/github-action.mjs setup
+      - uses: ./
+        with:
+          token: ${{ steps.portal.outputs.token }}
+          # GitHub has no publisher comments; the step must log a skip and still pass.
+          comment-token: unused-on-github
+      - run: node test/integration/github-action.mjs verify
+      - name: PR summary
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
+        with:
+          report-directory: allure-report
+      - if: failure()
+        run: docker compose logs --tail 50
