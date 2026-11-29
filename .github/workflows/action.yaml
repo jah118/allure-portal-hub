@@ -28,7 +28,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start a disposable portal
         id: portal
         run: |
@@ -66,7 +66,7 @@ jobs:
         run: node test/integration/github-action.mjs comment
       - name: PR summary
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
+        uses: allure-framework/allure-action@af095ddc06c6b9767d2989c43a4c5b18769f21c3 # v0.13.0
         with:
           report-directory: allure-comment
       - if: failure()

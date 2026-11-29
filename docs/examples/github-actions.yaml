@@ -9,8 +9,8 @@ jobs:
       pull-requests: write
       checks: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
       # Pin allure and configure allure-playwright in this consumer project's lockfile.
@@ -30,7 +30,7 @@ jobs:
           ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
       - name: PR summary
         if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-        uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
+        uses: allure-framework/allure-action@af095ddc06c6b9767d2989c43a4c5b18769f21c3 # v0.13.0
         with:
           report-directory: allure-report
           github-token: ${{ secrets.GITHUB_TOKEN }}

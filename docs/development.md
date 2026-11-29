@@ -47,7 +47,7 @@ It does not run hosted CI runners or GitHub Actions.
 For `test:integration` without Docker:
 
 ```sh
-git clone --depth 1 --branch v1.1.2 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
+git clone --depth 1 --branch v1.2.0 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
 npm --prefix .local/report-storage install --omit=dev --ignore-scripts
 npm --prefix .local/tooling install --ignore-scripts typescript@5.9.3 @types/node@22
 node .local/tooling/node_modules/typescript/bin/tsc --project .local/report-storage/tsconfig.json --typeRoots .local/tooling/node_modules/@types
@@ -82,7 +82,9 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 ## Dependencies and CI
 
 [CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
-Require its aggregate `CI` check before merging. Renovate opens dependency PRs for manual review.
+Require its aggregate `CI` check before merging. Dependabot opens weekly update PRs for npm, Go modules,
+and live GitHub Actions workflows. Renovate covers images, the Go toolchain, inline Go tools, and
+CI examples. Both use manual review.
 
 - Keep `allure` and `@allurereport/ci` versions aligned, action SHAs pinned, and Storage image digests pinned.
 - After oapi-codegen upgrades, regenerate the API.

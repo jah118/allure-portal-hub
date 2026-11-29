@@ -37,7 +37,7 @@ services:
     restart: unless-stopped
   storage:
     platform: linux/amd64
-    image: allure/allure-report-storage:v1.1.2@sha256:4ac7c5b771fc5c3773871d10b0a354cda63e137097bd05c43dee796a543a1b8b
+    image: allure/allure-report-storage:v1.2.0@sha256:7a126ea04240726889349b7278a73cb65d23a6d5452055cc4361c6da2fe542c8
     environment:
       ACCESS_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
       SECRET: ${STORAGE_SIGNING_SECRET:?Set STORAGE_SIGNING_SECRET in .env}

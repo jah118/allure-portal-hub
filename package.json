@@ -15,11 +15,8 @@
     "format:check": "prettier --check \"**/*.{js,mjs,css}\""
   },
   "dependencies": {
-    "@allurereport/ci": "3.22.1",
-    "allure": "3.22.1"
-  },
-  "overrides": {
-    "dompurify": "3.4.17"
+    "@allurereport/ci": "3.33.0",
+    "allure": "3.33.0"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
