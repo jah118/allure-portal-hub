@@ -82,7 +82,9 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 ## Dependencies and CI
 
 [CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
-Require its aggregate `CI` check before merging. Renovate opens dependency PRs for manual review.
+Require its aggregate `CI` check before merging. Dependabot opens weekly update PRs for npm, Go modules,
+and live GitHub Actions workflows. Renovate covers images, the Go toolchain, inline Go tools, and
+CI examples. Both use manual review.
 
 - Keep `allure` and `@allurereport/ci` versions aligned, action SHAs pinned, and Storage image digests pinned.
 - After oapi-codegen upgrades, regenerate the API.

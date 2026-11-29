@@ -18,10 +18,7 @@
   "automerge": false,
   "postUpdateOptions": ["gomodTidy"],
   "vulnerabilityAlerts": {
-    "enabled": true,
-    "schedule": ["at any time"],
-    "prConcurrentLimit": 0,
-    "labels": ["security"]
+    "enabled": false
   },
   "github-actions": {
     "managerFilePatterns": ["/^docs/examples/(github|gitea)-actions\\.ya?ml$/"]
@@ -55,14 +52,15 @@
   ],
   "packageRules": [
     {
-      "groupName": "Go modules",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["minor", "patch", "digest"]
+      "description": "Dependabot updates npm and Go module dependencies",
+      "matchManagers": ["npm", "gomod"],
+      "enabled": false
     },
     {
-      "groupName": "npm dependencies",
-      "matchManagers": ["npm"],
-      "matchUpdateTypes": ["minor", "patch"]
+      "description": "Dependabot updates live GitHub workflows and the composite action",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/**", "action.yml"],
+      "enabled": false
     },
     {
       "groupName": "container images",
@@ -83,16 +81,13 @@
     {
       "description": "Go toolchain: go.mod and the golang build image move together",
       "groupName": "Go toolchain",
-      "matchPackageNames": ["go", "golang"]
+      "matchPackageNames": ["go", "golang"],
+      "enabled": true
     },
     {
       "description": "Node runtime: setup-node, Dockerfile.ci, composite action and examples move together",
       "groupName": "Node.js runtime",
       "matchPackageNames": ["node"]
-    },
-    {
-      "groupName": "Allure",
-      "matchPackageNames": ["allure", "@allurereport/ci"]
     },
     {
       "description": "Storage upgrades need the compatibility suite and a separate review",
