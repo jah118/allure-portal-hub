@@ -11,7 +11,13 @@ import { detect, upsertGitlabJobNote } from "@allurereport/ci";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { renderReportSummaryMarkdown } from "@allurereport/ci/report-markdown";
 import { updateComment } from "./lib/gitea.mjs";
-import { allureMetadata, ciEnvironment, metadata, nativeCi } from "./lib/metadata.mjs";
+import {
+  allureMetadata,
+  ciEnvironment,
+  githubTagEnv,
+  metadata,
+  nativeCi,
+} from "./lib/metadata.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TIMEOUT_MS = 30_000;
@@ -26,7 +32,11 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
   }
   const eventPath = env.GITEA_EVENT_PATH || env.GITHUB_EVENT_PATH;
   const event = eventPath ? JSON.parse(await readFile(eventPath, "utf8")) : {};
-  const m = nativeCi(env) ? allureMetadata(detect()) : metadata(env, event);
+  // detect() reads process.env, the default env, so the tag name goes there for it and the CLI.
+  Object.assign(env, githubTagEnv(env));
+  const ci = nativeCi(env) && detect();
+  // The adapter is the fallback when Allure's detector still names no branch.
+  const m = ci?.sourceBranch ? allureMetadata(ci) : metadata(env, event);
   const output = resolve(env.ALLURE_OUTPUT || "allure-report");
   // A config/startup failure can leave the previous run's published summary in place.
   const previous = new Set((await createReportContext(output)).reports.map((r) => r.remoteHref));

@@ -66,11 +66,17 @@ if (process.argv[2] === "setup") {
   const pr = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8")).pull_request;
   const runs = await json(`${portal}/api/v1/projects/action/reports`);
   console.log(JSON.stringify(runs, null, 2));
-  assert.equal(runs.length, 1);
-  const [run] = runs;
-  assert.equal(run.state, "ready");
-  // Pushes and tags publish under the pushed ref's name, PRs under their head branch.
-  assert.equal(run.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME);
+  // One run from the action, one from the CLI example.
+  assert.equal(runs.length, 2);
+  for (const r of runs) {
+    assert.equal(r.state, "ready");
+    // Pushes and tags publish under the pushed ref's name, PRs under their head branch.
+    assert.equal(r.branch, pr ? pr.head.ref : env.GITHUB_REF_NAME, r.name);
+  }
+  for (const dir of ["allure-report", "allure-report-cli"]) {
+    assert.match(await readFile(`${dir}/index.html`, "utf8"), /"ci":\{"type":"github"/, dir);
+  }
+  const run = runs.find((r) => r.name !== "CLI example");
   const repository = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
   const expected = {
     commitSha: pr ? pr.head.sha : env.GITHUB_SHA,
@@ -82,5 +88,5 @@ if (process.argv[2] === "setup") {
   const actual = Object.fromEntries(Object.keys(expected).map((k) => [k, run.metadata[k] || ""]));
   assert.deepEqual(actual, expected);
   assert.match(await readFile("allure-report/summary.md", "utf8"), /\S/);
-  console.log("action.yml published the expected GitHub branch and CI metadata.");
+  console.log("The action and CLI example published as GitHub under the expected branch.");
 }

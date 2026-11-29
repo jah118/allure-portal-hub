@@ -1,14 +1,21 @@
 // Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
-// then treat them as GitHub and build GitHub links. Allure's GitHub detector reports no branch for
-// tags, which the hub rejects, so tag builds use the adapter and publish under the tag name.
+// then treat them as GitHub and build GitHub links.
 export function nativeCi(env) {
   if (env.GITEA_ACTIONS === "true" || env.FORGEJO_ACTIONS === "true") return false;
-  return (env.GITHUB_ACTIONS === "true" && env.GITHUB_REF_TYPE !== "tag") || Boolean(env.GITLAB_CI);
+  return env.GITHUB_ACTIONS === "true" || Boolean(env.GITLAB_CI);
+}
+
+// Allure's GitHub detector names no branch for tags, which the hub rejects, but it reads
+// GITHUB_HEAD_REF first. Passing the tag name there keeps GitHub detection for tag builds.
+export function githubTagEnv(env) {
+  const tag = nativeCi(env) && env.GITHUB_REF_TYPE === "tag" && !env.GITHUB_HEAD_REF;
+  return tag ? { GITHUB_HEAD_REF: env.GITHUB_REF_NAME } : {};
 }
 
 // Maps the descriptor from Allure's detect() for CI systems it supports natively.
 export function allureMetadata(ci) {
   return {
+    native: true,
     repo: ci.repository?.slug || "",
     branch: ci.sourceBranch || "",
     targetBranch: ci.targetBranch || "",
@@ -107,7 +114,7 @@ export function metadata(env, event = {}) {
 export function ciEnvironment(env, m) {
   const nativeLocal =
     !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
-  if (nativeLocal || nativeCi(env)) return { ...env };
+  if (nativeLocal || m.native) return { ...env };
   return {
     ...env,
     DRONE_SYSTEM_HOST: new URL(m.repositoryUrl).host,

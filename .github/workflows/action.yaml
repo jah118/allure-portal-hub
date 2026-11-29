@@ -38,6 +38,13 @@ jobs:
           token: ${{ steps.portal.outputs.token }}
           # GitHub has no publisher comments; the step must log a skip and still pass.
           comment-token: unused-on-github
+      # The publishing step from docs/examples/github-actions.yaml, with the Allure the action installed.
+      - name: Publish with the CLI example
+        run: npx --no-install allure generate allure-results --config ci/allurerc.mjs --output allure-report-cli --clean
+        env:
+          ALLURE_TOKEN: ${{ steps.portal.outputs.token }}
+          ALLURE_REPORT_NAME: CLI example
+          GITHUB_HEAD_REF: ${{ github.head_ref || github.ref_name }}
       - run: node test/integration/github-action.mjs verify
       - name: PR summary
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

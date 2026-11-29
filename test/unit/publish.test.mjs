@@ -9,7 +9,13 @@ import { test } from "node:test";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { publish, updatePrSummary } from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
-import { allureMetadata, ciEnvironment, metadata, nativeCi } from "../../ci/lib/metadata.mjs";
+import {
+  allureMetadata,
+  ciEnvironment,
+  githubTagEnv,
+  metadata,
+  nativeCi,
+} from "../../ci/lib/metadata.mjs";
 
 test("Woodpecker PR publishes source branch and compares with target", () => {
   const m = metadata({
@@ -29,45 +35,51 @@ test("Woodpecker PR publishes source branch and compares with target", () => {
   assert.equal(env.DRONE_BRANCH, "feature/a");
   assert.equal(env.DRONE_TARGET_BRANCH, "main");
 });
-test("GitHub Actions keeps Allure's native CI detector", () => {
-  const env = {
-    GITHUB_ACTIONS: "true",
-    GITHUB_SERVER_URL: "https://github.com",
-    GITHUB_REPOSITORY: "team/app",
-    GITHUB_REF: "refs/heads/feature/a",
-    GITHUB_REF_NAME: "feature/a",
-    GITHUB_RUN_ID: "42",
-    GITHUB_SHA: "head-sha",
-  };
-  const childEnv = ciEnvironment(env, metadata(env));
-  assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
-  const ci = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `
+for (const [ref, name, type] of [
+  ["refs/heads/feature/a", "feature/a", "branch"],
+  ["refs/tags/v1.2.3", "v1.2.3", "tag"],
+]) {
+  test(`GitHub Actions keeps Allure's native CI detector for ${ref}`, () => {
+    const env = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_SERVER_URL: "https://github.com",
+      GITHUB_REPOSITORY: "team/app",
+      GITHUB_REF: ref,
+      GITHUB_REF_NAME: name,
+      GITHUB_REF_TYPE: type,
+      GITHUB_RUN_ID: "42",
+      GITHUB_SHA: "head-sha",
+    };
+    const childEnv = ciEnvironment({ ...env, ...githubTagEnv(env) }, { native: true });
+    assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
+    const ci = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `
     import { detect } from "@allurereport/ci";
     const ci = detect();
     console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha }));
   `,
-      ],
-      {
-        // A PR run's own GITHUB_HEAD_REF and event payload would outrank this simulated push.
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_")),
-          ),
-          ...childEnv,
+        ],
+        {
+          // A PR run's own GITHUB_HEAD_REF and event payload would outrank this simulated push.
+          env: {
+            ...Object.fromEntries(
+              Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_")),
+            ),
+            ...childEnv,
+          },
+          encoding: "utf8",
         },
-        encoding: "utf8",
-      },
-    ),
-  );
-  assert.deepEqual(ci, { type: "github", branch: "feature/a", commit: "head-sha" });
-});
-test("GitHub tag builds publish under the tag name through the adapter", () => {
+      ),
+    );
+    assert.deepEqual(ci, { type: "github", branch: name, commit: "head-sha" });
+  });
+}
+test("GitHub falls back to the adapter when Allure's detector names no branch", () => {
   const env = {
     GITHUB_ACTIONS: "true",
     GITHUB_SERVER_URL: "https://github.com",
@@ -79,7 +91,7 @@ test("GitHub tag builds publish under the tag name through the adapter", () => {
     GITHUB_RUN_NUMBER: "7",
     GITHUB_SHA: "tag-sha",
   };
-  assert.equal(nativeCi(env), false);
+  // publish() uses metadata() when detect() has no source branch.
   const m = metadata(env);
   assert.equal(m.buildUrl, "https://github.com/team/app/actions/runs/42");
   assert.equal(m.commitSha, "tag-sha");
@@ -131,6 +143,7 @@ test("GitLab CI keeps Allure's native detector, including subgroups", () => {
     run: "42",
     prUrl: "https://gitlab.example/group/sub/app/-/merge_requests/12",
     forge: "gitlab",
+    native: true,
   });
 });
 test("Forgejo Actions uses the adapter instead of Allure's GitHub detector", () => {
