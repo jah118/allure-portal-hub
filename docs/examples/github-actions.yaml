@@ -25,7 +25,7 @@ jobs:
           ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
       - name: PR summary
         if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-        uses: allure-framework/allure-action@ac7a8d6810a68c66d093a0924a02efd99fc51524 # v0.11.3
+        uses: allure-framework/allure-action@af095ddc06c6b9767d2989c43a4c5b18769f21c3 # v0.13.0
         with:
           report-directory: allure-report
           github-token: ${{ secrets.GITHUB_TOKEN }}

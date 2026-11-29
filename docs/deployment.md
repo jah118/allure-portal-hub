@@ -118,10 +118,9 @@ Report requests have a three-minute limit, including time waiting for publishing
 Login permits 60 attempts per minute globally, five per username, and four simultaneous password checks.
 Busy public deployments need per-client limits at a trusted reverse proxy.
 
-The pinned Allure browser bundle embeds DOMPurify 3.4.16; the npm override to 3.4.17 does not rebuild it.
 Keep report content trusted and the report origin separate. `npm audit` does not inspect embedded browser bundles.
 
-Allure 3.22.1 pins `glob` 13.0.6 and `minimatch` 10.2.6, and Allure 3.33.0 still requires `glob` ^13.0.6.
+Allure 3.33.0 requires `glob` ^13.0.6 and resolves `minimatch` 10.2.6; neither range reaches the fixed releases.
 Neither advisory applies to this deployment. [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
 affects only callers that cancel glob with an abort signal, and Allure passes none.
 [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) needs an attacker-chosen pattern.
