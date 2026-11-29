@@ -1,20 +1,22 @@
 import { detect } from "@allurereport/ci";
 
-// Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
-// then treat them as GitHub and build GitHub links.
+// Gitea and Forgejo also set GITHUB_ACTIONS, so check their own variables first.
+function actionsForge(env) {
+  if (env.FORGEJO_ACTIONS === "true") return "forgejo";
+  if (env.GITEA_ACTIONS === "true" || (env.GITEA_REPOSITORY && env.GITEA_SERVER_URL))
+    return "gitea";
+  return env.GITHUB_ACTIONS === "true" ? "github" : "";
+}
+
 export function nativeCi(env) {
-  if (env.GITEA_ACTIONS === "true" || env.FORGEJO_ACTIONS === "true") return false;
-  return env.GITHUB_ACTIONS === "true" || Boolean(env.GITLAB_CI);
+  const forge = actionsForge(env);
+  return forge ? forge === "github" : Boolean(env.GITLAB_CI);
 }
 
 export function githubTagEnv(env) {
   const tagPrefix = "refs/tags/";
   const tagRef = env.GITHUB_REF?.startsWith(tagPrefix);
-  if (
-    env.GITHUB_ACTIONS !== "true" ||
-    !nativeCi(env) ||
-    (env.GITHUB_REF_TYPE !== "tag" && !tagRef)
-  ) {
+  if (actionsForge(env) !== "github" || (env.GITHUB_REF_TYPE !== "tag" && !tagRef)) {
     return {};
   }
   const tag = env.GITHUB_REF_NAME || (tagRef ? env.GITHUB_REF.slice(tagPrefix.length) : "");
@@ -120,10 +122,7 @@ export function metadata(env, event = {}) {
     throw new Error("Invalid CI repository URL or owner/repository");
   }
   const repository = repositoryUrl.replace(/\/$/, "");
-  const forge =
-    !woodpecker && env.GITHUB_ACTIONS === "true" && nativeCi(env)
-      ? "github"
-      : forgeType(env, url.hostname);
+  const forge = (!woodpecker && actionsForge(env)) || forgeType(env, url.hostname);
   return {
     repo,
     branch: source,

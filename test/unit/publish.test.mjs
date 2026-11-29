@@ -9,7 +9,13 @@ import { test } from "node:test";
 import { createReportContext } from "@allurereport/ci/report-context";
 import { publish, updatePrSummary } from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
-import { allureMetadata, ciEnvironment, metadata, nativeCi } from "../../ci/lib/metadata.mjs";
+import {
+  allureMetadata,
+  ciEnvironment,
+  githubTagEnv,
+  metadata,
+  nativeCi,
+} from "../../ci/lib/metadata.mjs";
 
 test("Woodpecker PR publishes source branch and compares with target", () => {
   const m = metadata({
@@ -122,72 +128,109 @@ test("GitHub falls back to the adapter when Allure's detector names no branch", 
     buildUrl: "https://git.example/team/app/actions/runs/42",
   });
 });
-test("GitLab CI keeps Allure's native detector, including subgroups", () => {
-  const env = {
-    GITLAB_CI: "true",
-    // GitLab also sets this name, which Woodpecker uses too.
-    CI_PIPELINE_URL: "https://gitlab.example/group/sub/app/-/pipelines/42",
-    CI_PIPELINE_ID: "42",
-    CI_PROJECT_PATH: "group/sub/app",
-    CI_PROJECT_URL: "https://gitlab.example/group/sub/app",
-    CI_COMMIT_REF_NAME: "feature/a",
-    CI_COMMIT_SHA: "head-sha",
-    CI_MERGE_REQUEST_IID: "12",
-    CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: "feature/a",
-    CI_MERGE_REQUEST_TARGET_BRANCH_NAME: "main",
-  };
-  assert.equal(nativeCi(env), true);
-  assert.equal(ciEnvironment(env, {}).DRONE_SYSTEM_HOST, undefined);
-  const ciModule = import.meta.resolve("@allurereport/ci");
-  const ci = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `
-    import { detect } from ${JSON.stringify(ciModule)};
-    const ci = detect();
-    console.log(JSON.stringify({ type: ci.type, repository: ci.repository, sourceBranch: ci.sourceBranch,
-      targetBranch: ci.targetBranch, pullRequest: ci.pullRequest, commitSha: ci.commitSha,
-      pipelineRunUrl: ci.pipelineRunUrl, jobRunUid: ci.jobRunUid }));
+for (const [kind, ref, mergeRequest] of [
+  [
+    "merge request",
+    "feature/a",
+    {
+      CI_MERGE_REQUEST_IID: "12",
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: "feature/a",
+      CI_MERGE_REQUEST_TARGET_BRANCH_NAME: "main",
+    },
+  ],
+  ["tag", "v1.2.3", { CI_COMMIT_TAG: "v1.2.3" }],
+]) {
+  test(`GitLab shares native metadata with the CLI for a subgroup ${kind}`, () => {
+    const env = {
+      GITLAB_CI: "true",
+      // GitLab also sets this name, which Woodpecker uses too.
+      CI_PIPELINE_URL: "https://gitlab.example/group/sub/app/-/pipelines/42",
+      CI_PIPELINE_ID: "42",
+      CI_PROJECT_PATH: "group/sub/app",
+      CI_PROJECT_URL: "https://gitlab.example/group/sub/app",
+      CI_COMMIT_REF_NAME: ref,
+      CI_COMMIT_SHA: "head-sha",
+      ...mergeRequest,
+    };
+    const metadataModule = import.meta.resolve("../../ci/lib/metadata.mjs");
+    const m = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `
+    import assert from "node:assert/strict";
+    import { ciEnvironment, detectNativeMetadata, githubTagEnv } from ${JSON.stringify(metadataModule)};
+    const overrides = githubTagEnv(process.env);
+    const metadata = detectNativeMetadata(process.env, overrides);
+    assert.deepEqual(overrides, {});
+    assert.deepEqual(ciEnvironment(process.env, metadata), { ...process.env });
+    console.log(JSON.stringify(metadata));
   `,
-      ],
-      { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" },
-    ),
-  );
-  assert.deepEqual(allureMetadata(ci), {
-    repo: "group/sub/app",
-    branch: "feature/a",
-    targetBranch: "main",
-    prNumber: "12",
-    commitSha: "head-sha",
-    buildUrl: env.CI_PIPELINE_URL,
-    repositoryUrl: env.CI_PROJECT_URL,
-    run: "42",
-    prUrl: "https://gitlab.example/group/sub/app/-/merge_requests/12",
-    forge: "gitlab",
-    native: true,
+        ],
+        { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" },
+      ),
+    );
+    assert.deepEqual(m, {
+      repo: "group/sub/app",
+      branch: ref,
+      targetBranch: mergeRequest.CI_MERGE_REQUEST_TARGET_BRANCH_NAME || "",
+      prNumber: mergeRequest.CI_MERGE_REQUEST_IID || "",
+      commitSha: "head-sha",
+      buildUrl: env.CI_PIPELINE_URL,
+      repositoryUrl: env.CI_PROJECT_URL,
+      run: "42",
+      prUrl: kind === "tag" ? "" : "https://gitlab.example/group/sub/app/-/merge_requests/12",
+      forge: "gitlab",
+      native: true,
+    });
   });
-});
-test("Forgejo Actions uses the adapter instead of Allure's GitHub detector", () => {
-  const env = {
-    GITHUB_ACTIONS: "true",
-    FORGEJO_ACTIONS: "true",
-    GITHUB_SERVER_URL: "https://codeberg.org",
-    GITHUB_REPOSITORY: "team/app",
-    GITHUB_HEAD_REF: "feature/a",
-    GITHUB_BASE_REF: "main",
-    GITHUB_RUN_ID: "42",
-    GITHUB_RUN_NUMBER: "7",
-  };
-  assert.equal(nativeCi(env), false);
-  const m = metadata(env, { number: 4 });
-  assert.equal(m.prUrl, "https://codeberg.org/team/app/pulls/4");
-  // Forgejo run pages use the per-repository run number.
-  assert.equal(m.buildUrl, "https://codeberg.org/team/app/actions/runs/7");
-  assert.equal(ciEnvironment(env, m).DRONE_PULL_REQUEST, "4");
-});
+}
+for (const [name, forge, server, marker, page] of [
+  ["Forgejo", "forgejo", "https://github.example", { FORGEJO_ACTIONS: "true" }, "7"],
+  ["Gitea", "gitea", "https://gitlab.example", { GITEA_ACTIONS: "true" }, "42"],
+  [
+    "Gitea aliases",
+    "gitea",
+    "https://gitlab.example",
+    {
+      GITEA_REPOSITORY: "team/app",
+      GITEA_SERVER_URL: "https://gitlab.example",
+    },
+    "42",
+  ],
+]) {
+  test(`${name} uses the adapter for PRs and tags with mirrored GitHub variables`, () => {
+    const env = {
+      GITHUB_ACTIONS: "true",
+      ...marker,
+      GITHUB_SERVER_URL: server,
+      GITHUB_REPOSITORY: "team/app",
+      GITHUB_RUN_ID: "42",
+      GITHUB_RUN_NUMBER: "7",
+    };
+    assert.equal(nativeCi(env), false);
+    const m = metadata(
+      { ...env, GITHUB_HEAD_REF: "feature/a", GITHUB_BASE_REF: "main" },
+      { number: 4 },
+    );
+    assert.equal(m.forge, forge);
+    assert.equal(m.prUrl, `${server}/team/app/pulls/4`);
+    assert.equal(m.buildUrl, `${server}/team/app/actions/runs/${page}`);
+    assert.equal(ciEnvironment(env, m).DRONE_PULL_REQUEST, "4");
+    const tag = {
+      ...env,
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/123/merge",
+      GITHUB_REF_NAME: "123/merge",
+    };
+    assert.deepEqual(githubTagEnv(tag), {});
+    const childEnv = ciEnvironment(tag, metadata(tag));
+    assert.equal(childEnv.DRONE_BRANCH, "123/merge");
+    assert.equal(childEnv.DRONE_PULL_REQUEST, "");
+  });
+}
 test("native metadata keeps Allure's GitHub PR link", () => {
   const m = allureMetadata({
     type: "github",
