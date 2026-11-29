@@ -92,3 +92,18 @@ CI examples. Both use manual review.
   in `internal/portal/docs.go` together.
 
 See [releasing](releasing.md) to publish images.
+
+### Unit test reports
+
+The Actions run summary links to one standalone Allure HTML report for the Go and Node unit
+tests. Open it in the browser from the summary or download it within 30 days.
+
+[Allure Pages](../.github/workflows/allure-pages.yaml) publishes one report after a successful
+push CI run whose commit still matches the tip of `main`. Before enabling the site, check that
+the repository supports Pages and review a successful run's report, including its test names and
+attachments, for public exposure. Select **GitHub Actions** as the Pages source and set the
+repository Actions variable `ALLURE_REPORT_PAGES` to `true`. The deployment environment shows the
+site URL once a deployment succeeds.
+
+A future [Playwright suite](https://allurereport.org/docs/playwright/) can write results and
+attachments to a third temporary directory and pass it to the same Allure command.
