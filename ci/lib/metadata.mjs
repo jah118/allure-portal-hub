@@ -1,8 +1,9 @@
 // Allure detects these CI systems itself. Gitea and Forgejo also set GITHUB_ACTIONS, but Allure would
-// then treat them as GitHub and build GitHub links.
+// then treat them as GitHub and build GitHub links. Allure's GitHub detector reports no branch for
+// tags, which the hub rejects, so tag builds use the adapter and publish under the tag name.
 export function nativeCi(env) {
   if (env.GITEA_ACTIONS === "true" || env.FORGEJO_ACTIONS === "true") return false;
-  return env.GITHUB_ACTIONS === "true" || Boolean(env.GITLAB_CI);
+  return (env.GITHUB_ACTIONS === "true" && env.GITHUB_REF_TYPE !== "tag") || Boolean(env.GITLAB_CI);
 }
 
 // Maps the descriptor from Allure's detect() for CI systems it supports natively.

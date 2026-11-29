@@ -67,6 +67,49 @@ test("GitHub Actions keeps Allure's native CI detector", () => {
   );
   assert.deepEqual(ci, { type: "github", branch: "feature/a", commit: "head-sha" });
 });
+test("GitHub tag builds publish under the tag name through the adapter", () => {
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_REF: "refs/tags/v1.2.3",
+    GITHUB_REF_NAME: "v1.2.3",
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_RUN_ID: "42",
+    GITHUB_RUN_NUMBER: "7",
+    GITHUB_SHA: "tag-sha",
+  };
+  assert.equal(nativeCi(env), false);
+  const m = metadata(env);
+  assert.equal(m.buildUrl, "https://github.com/team/app/actions/runs/42");
+  assert.equal(m.commitSha, "tag-sha");
+  assert.equal(m.prNumber, "");
+  const childEnv = ciEnvironment(env, m);
+  assert.equal(childEnv.DRONE_BRANCH, "v1.2.3");
+  const ciModule = import.meta.resolve("@allurereport/ci");
+  const ci = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    import { detect } from ${JSON.stringify(ciModule)};
+    const ci = detect();
+    console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, commit: ci.commitSha,
+      buildUrl: ci.pipelineRunUrl, pullRequest: ci.pullRequest }));
+  `,
+      ],
+      { env: { PATH: process.env.PATH, ...childEnv }, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(ci, {
+    type: "drone",
+    branch: "v1.2.3",
+    commit: "tag-sha",
+    buildUrl: "https://github.com/team/app/actions/runs/42",
+  });
+});
 test("GitLab CI keeps Allure's native detector, including subgroups", () => {
   const env = {
     GITLAB_CI: "true",
