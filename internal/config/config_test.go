@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -71,14 +72,17 @@ func TestInvalidLifecycleSettings(t *testing.T) {
 
 // The smallest valid values are accepted, so a limit check cannot drift by one unnoticed.
 func TestLifecycleLimitsAreInclusive(t *testing.T) {
-	for _, tc := range []struct{ name, value string }{
-		{"MAX_UPLOAD_BYTES", "1"}, {"SESSION_TTL", "1s"},
-		{"RECONCILE_ITEM_TIMEOUT", "50s"}, // equal to the default RECONCILE_TIMEOUT
-		{"RECONCILE_TIMEOUT", "59s"},      // just below the default RECONCILE_INTERVAL
+	for _, tc := range []map[string]string{
+		{"MAX_UPLOAD_BYTES": "1"},
+		{"SESSION_TTL": "1s"},
+		{"RECONCILE_ITEM_TIMEOUT": "50s", "RECONCILE_TIMEOUT": "50s", "RECONCILE_INTERVAL": "1m"},
+		{"RECONCILE_ITEM_TIMEOUT": "1s", "RECONCILE_TIMEOUT": "59s", "RECONCILE_INTERVAL": "1m"},
 	} {
-		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
+		t.Run(fmt.Sprint(tc), func(t *testing.T) {
 			configEnv(t)
-			t.Setenv(tc.name, tc.value)
+			for name, value := range tc {
+				t.Setenv(name, value)
+			}
 			if _, err := Load(); err != nil {
 				t.Fatal(err)
 			}

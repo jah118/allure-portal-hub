@@ -13,17 +13,17 @@ import (
 	"allure-portal-hub/internal/store"
 )
 
-type portalClient func(method, path, csrf string) *httptest.ResponseRecorder
+type portalClient func(method, path, csrf string, body ...string) *httptest.ResponseRecorder
 
-// sessionClient sends JSON portal requests as u with a session cookie and the given CSRF header.
+// sessionClient sends JSON portal requests, with an optional body, as u with a session cookie and the given CSRF header.
 func sessionClient(t *testing.T, h *Hub, u model.User) portalClient {
 	t.Helper()
 	if err := h.Store.AddSession(context.Background(), auth.Hash("session-"+u.ID), u.ID, "csrf", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	portal := h.Portal()
-	return func(method, path, csrf string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, nil)
+	return func(method, path, csrf string, body ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(strings.Join(body, "")))
 		r.AddCookie(&http.Cookie{Name: "allure-portal-hub_session", Value: "session-" + u.ID})
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-CSRF-Token", csrf)

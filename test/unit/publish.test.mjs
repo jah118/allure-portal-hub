@@ -599,7 +599,7 @@ test("published reports must come from this run and the token's own Storage orig
       /No published Allure report/,
     ],
     ["no remote link", ctx({ published: true }), good, /No published Allure report/],
-    ["not a Storage token", ctx(report(old)), "plain-secret", /Storage token is required/],
+    ["extra token segment", ctx(report(old)), `${good}.extra`, /Storage token is required/],
     [
       "wrong token prefix",
       ctx(report(old)),

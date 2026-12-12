@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -402,8 +403,18 @@ func TestPasswordsAndLastAdministrator(t *testing.T) {
 	if err := h.Store.SaveUser(ctx, u, false); err != nil {
 		t.Fatal(err)
 	}
-	u.Enabled = false
-	if err := h.Store.SaveUser(ctx, u, false); err == nil {
-		t.Fatal("last administrator disabled")
+	disabled, demoted := u, u
+	disabled.Enabled, demoted.Role = false, model.RoleDeveloper
+	for name, change := range map[string]model.User{"disable": disabled, "demote": demoted} {
+		if err := h.Store.SaveUser(ctx, change, false); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("%s the last administrator: %v", name, err)
+		}
+	}
+	if saved, _ := h.Store.User(ctx, u.ID); saved.Role != model.RoleAdmin || !saved.Enabled {
+		t.Fatalf("a refused change altered the last administrator: %+v", saved)
+	}
+	addAdmin(t, h)
+	if err := h.Store.SaveUser(ctx, demoted, false); err != nil {
+		t.Fatalf("demote with another administrator: %v", err)
 	}
 }
