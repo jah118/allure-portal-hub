@@ -48,14 +48,28 @@ Pin versions and back up both volumes before upgrading.
 ## Use an external Storage
 
 Run only the portal against Allure Report Storage hosted elsewhere, such as the
-[Cloudflare Worker](https://allurereport.org/docs/guides/self-hosted-storage-cloudflare/):
+[Cloudflare Worker](https://allurereport.org/docs/guides/self-hosted-storage-cloudflare/).
+`.env` supplies values, but cannot remove the bundled `storage` service or the portal's wait for it.
+[`compose.external-storage.yaml`](../compose.external-storage.yaml) is the same portal without them.
 
 1. Configure that Storage with `ACCESS_TOKEN` equal to your `STORAGE_BOOTSTRAP_TOKEN` and
    `PUBLIC_URL` equal to your `REPORT_BASE_URL`. The portal refuses tokens that embed another origin.
-2. Set `STORAGE_URL` in `.env` to the Storage origin, for example `https://storage.example.com`.
-   `STORAGE_SIGNING_SECRET` stays with that Storage and is not needed here.
-3. Start the portal alone: `docker compose -f compose.external-storage.yaml up -d`.
+   `STORAGE_SIGNING_SECRET` stays with that Storage; leave it out of this `.env`.
+2. Add to `.env`, so plain `docker compose` commands use the portal-only file:
 
+   ```sh
+   COMPOSE_FILE=compose.external-storage.yaml
+   COMPOSE_PROJECT_NAME=hub-external
+   STORAGE_URL=https://storage.example.com
+   ```
+
+   `COMPOSE_PROJECT_NAME` gives this setup its own `portal-data` volume. Do not reuse a volume
+   from the bundled Storage: its projects point at reports the new Storage does not have.
+
+3. Run `docker compose up -d`. Check that only `portal` is listed by `docker compose config --services`.
+
+Without the `COMPOSE_FILE` line, pass the file each time: `docker compose -f compose.external-storage.yaml up -d`.
+Remove both `COMPOSE_` lines to return to the bundled Storage.
 Reports and assets on that Storage are public at its own origin as well as through the portal.
 Back up `portal-data` here and the Storage's data where it runs.
 
