@@ -4,10 +4,10 @@ go 1.27.5
 
 require (
 	github.com/caarlos0/env/v11 v11.4.2
-	github.com/getkin/kin-openapi v0.153.0
-	github.com/oapi-codegen/runtime v1.9.1
+	github.com/getkin/kin-openapi v0.154.0
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
