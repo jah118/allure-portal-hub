@@ -6,7 +6,7 @@ services:
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       STORAGE_BOOTSTRAP_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
-      STORAGE_URL: http://storage:3000
+      STORAGE_URL: ${STORAGE_URL:-http://storage:3000}
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       REPORT_BASE_URL: ${REPORT_BASE_URL:-http://localhost:8081}
       LOG_LEVEL: ${LOG_LEVEL:-}

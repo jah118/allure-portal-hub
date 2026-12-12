@@ -45,6 +45,20 @@ Run `docker compose pull`, then `docker compose up -d --no-build`.
 The publisher image is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`; CI runners need registry access too.
 Pin versions and back up both volumes before upgrading.
 
+## Use an external Storage
+
+Run only the portal against Allure Report Storage hosted elsewhere, such as the
+[Cloudflare Worker](https://allurereport.org/docs/guides/self-hosted-storage-cloudflare/):
+
+1. Configure that Storage with `ACCESS_TOKEN` equal to your `STORAGE_BOOTSTRAP_TOKEN` and
+   `PUBLIC_URL` equal to your `REPORT_BASE_URL`. The portal refuses tokens that embed another origin.
+2. Set `STORAGE_URL` in `.env` to the Storage origin, for example `https://storage.example.com`.
+   `STORAGE_SIGNING_SECRET` stays with that Storage and is not needed here.
+3. Start the portal alone: `docker compose -f compose.external-storage.yaml up -d`.
+
+Reports and assets on that Storage are public at its own origin as well as through the portal.
+Back up `portal-data` here and the Storage's data where it runs.
+
 ## Settings
 
 Use [`.env.example`](../.env.example) as the starting point. Keep `.env` out of Git.
@@ -73,7 +87,8 @@ Blank optional portal values use application defaults.
 The two open modes are for trusted networks; see [open instances](publishing.md#open-instances).
 
 For the binary, `DATA_DIR` defaults to `data`, `STORAGE_URL` to `http://localhost:3000`,
-and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its volume and service mappings.
+and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its volume and service mappings;
+`STORAGE_URL` defaults to the bundled Storage and can point to [an external one](#use-an-external-storage).
 
 ## Accounts and tokens
 
