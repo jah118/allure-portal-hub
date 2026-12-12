@@ -1,5 +1,6 @@
 # Runs only the portal, against a Storage you host elsewhere (for example a Cloudflare Worker).
-# Set STORAGE_URL in .env, then: docker compose -f compose.external-storage.yaml up -d
+# Set STORAGE_URL in .env, then run docker compose -f compose.external-storage.yaml up -d,
+# or set COMPOSE_FILE=compose.external-storage.yaml in .env to make it the default.
 # That Storage's ACCESS_TOKEN must equal STORAGE_BOOTSTRAP_TOKEN, and its PUBLIC_URL must equal REPORT_BASE_URL.
 services:
   portal:
