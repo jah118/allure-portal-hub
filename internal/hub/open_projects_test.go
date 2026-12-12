@@ -220,6 +220,18 @@ func TestSharedTokenCreatesProjects(t *testing.T) {
 	if code := newReport(shared, "uuid-none", "///"); code != 400 {
 		t.Fatalf("repository without a slug: %d", code)
 	}
+	// Repository names up to 200 bytes become the project name; longer ones fall back to the slug.
+	for _, tc := range []struct{ id, repo, name string }{
+		{"uuid-200", strings.Repeat("c", 200), strings.Repeat("c", 200)},
+		{"uuid-201", strings.Repeat("d", 201), strings.Repeat("d", 63)},
+	} {
+		if code := newReport(shared, tc.id, tc.repo); code != 200 {
+			t.Fatalf("long repository %d bytes: %d", len(tc.repo), code)
+		}
+		if p, err := h.Store.Project(ctx, tc.name[:63]); err != nil || p.Name != tc.name {
+			t.Fatalf("project for %d-byte repository: %q %v", len(tc.repo), p.Name, err)
+		}
+	}
 	// Project tokens stay scoped.
 	two := credential(t, h, "two")
 	if w := request(reports, "PUT", "/api/reports/uuid-new/files?path=x.html", two, []byte("steal")); w.Code != 404 {

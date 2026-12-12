@@ -147,3 +147,31 @@ func TestReconcileStopsReplayingWhenContextIsCanceled(t *testing.T) {
 		t.Fatal("later intent was changed after cancellation", second.State, err)
 	}
 }
+
+// A completion still pending after the draft TTL is dropped only when Storage no longer has the
+// report; an outage keeps it for a later retry.
+func TestStaleCompletionCleanup(t *testing.T) {
+	for status, want := range map[int]string{http.StatusNotFound: model.StateDeleted, http.StatusServiceUnavailable: model.StateCompleting} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			h, _, _ := testHub(t)
+			ctx := context.Background()
+			create(t, h, credential(t, h, "one"), "pending")
+			if err := h.Store.BeginCompletion(ctx, "pending", json.RawMessage(`{"historyPoint":{}}`)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.Store.DB.ExecContext(ctx, "UPDATE reports SET updated_at=? WHERE id='pending'", time.Now().Add(-25*time.Hour).Unix()); err != nil {
+				t.Fatal(err)
+			}
+			h.Storage.HTTP.Transport = completionTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/api/reports/pending/complete" {
+					return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+				}
+				return http.DefaultTransport.RoundTrip(r)
+			})
+			_ = h.Reconcile(ctx) // an outage is reported as an error; the state is what matters here
+			if state := mustRun(t, h, "pending").State; state != want {
+				t.Fatalf("stale completion after Storage %d: %s, want %s", status, state, want)
+			}
+		})
+	}
+}

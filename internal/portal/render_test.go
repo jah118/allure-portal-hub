@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"allure-portal-hub/internal/model"
 )
@@ -110,5 +111,57 @@ func TestEditPageShowsSetupForEachCI(t *testing.T) {
 	}
 	if strings.Contains(got, "GITEA_TOKEN") {
 		t.Error("edit page still names the old comment token")
+	}
+}
+
+// The catalog labels drive what people believe about a run, so every state maps to a fixed label.
+func TestReportLabels(t *testing.T) {
+	failed := model.Summary{Failed: 1, Total: 1}
+	for _, tc := range []struct {
+		run           model.Run
+		status, label string
+	}{
+		{model.Run{State: model.StateReady, Summary: failed}, "failures", "failures"},
+		{model.Run{State: model.StateReady, Summary: model.Summary{Passed: 1, Total: 1}}, "passed", "passed"},
+		// A draft's partial summary must not look like a finished result.
+		{model.Run{State: model.StateDraft, Summary: failed}, model.StateDraft, "Uploading"},
+		{model.Run{State: model.StateCompleting}, model.StateCompleting, "Confirming publication"},
+		{model.Run{State: model.StateFailed}, model.StateFailed, "Publication failed"},
+		{model.Run{State: model.StateExpired}, model.StateExpired, "Expired"},
+		{model.Run{State: model.StateDeleted}, model.StateDeleted, "Deleted"},
+		{model.Run{State: model.StateDeleting}, model.StateDeleting, "Deleting"},
+		{model.Run{State: "future-state"}, "future-state", "future-state"},
+	} {
+		if got := reportStatus(tc.run); got != tc.status {
+			t.Errorf("reportStatus(%s) = %q, want %q", tc.run.State, got, tc.status)
+		}
+		if got := publicationLabel(tc.run); got != tc.label {
+			t.Errorf("publicationLabel(%s) = %q, want %q", tc.run.State, got, tc.label)
+		}
+	}
+
+	now := time.Now()
+	fresh := model.Run{State: model.StateDraft, UpdatedAt: now.Unix()}
+	idle := model.Run{State: model.StateDraft, UpdatedAt: now.Add(-2 * time.Hour).Unix()}
+	if note := publicationNote(fresh); !strings.Contains(note, "Waiting for CI") {
+		t.Errorf("fresh draft note: %q", note)
+	}
+	if note := publicationNote(idle); !strings.Contains(note, "over an hour") {
+		t.Errorf("idle draft note: %q", note)
+	}
+	idle.PublicationError = "Storage said no"
+	if note := publicationNote(idle); note != "Storage said no" {
+		t.Errorf("a recorded error must win: %q", note)
+	}
+
+	short := templateFuncs["short"].(func(string) string)
+	for in, want := range map[string]string{"0123456789": "0123456789", "0123456789a": "0123456789", "abc": "abc"} {
+		if got := short(in); got != want {
+			t.Errorf("short(%q) = %q, want %q", in, got, want)
+		}
+	}
+	date := templateFuncs["date"].(func(int64) string)
+	if date(0) != "Never" || date(86400) != "02 Jan 1970 · 00:00 UTC" {
+		t.Errorf("date: %q %q", date(0), date(86400))
 	}
 }

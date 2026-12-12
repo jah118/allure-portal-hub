@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createReportContext } from "@allurereport/ci/report-context";
-import { publish, updatePrSummary } from "../../ci/publish.mjs";
+import { publish, publishedReport, updatePrSummary } from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
 import {
   allureMetadata,
@@ -553,4 +553,115 @@ test("allure and @allurereport/ci stay on the same exact version", async () => {
   );
   assert.match(dependencies.allure, /^\d+\.\d+\.\d+$/);
   assert.equal(dependencies["@allurereport/ci"], dependencies.allure);
+});
+
+// publishedReport decides where this run's metadata, and the project token with it, is sent.
+test("published reports must come from this run and the token's own Storage origin", () => {
+  const token = (url, prefix = "ars1") =>
+    `${prefix}.${Buffer.from(JSON.stringify({ url })).toString("base64url")}.signature`;
+  const ctx = (...reports) => ({ reports });
+  const report = (remoteHref, published = true) => ({ published, remoteHref });
+  const good = token("https://reports.example");
+
+  assert.deepEqual(
+    publishedReport(
+      ctx(report("https://reports.example/run-1/awesome/index.html")),
+      good,
+      new Set(),
+    ),
+    {
+      href: "https://reports.example/run-1/awesome/index.html",
+      origin: "https://reports.example",
+      id: "run-1",
+    },
+  );
+  // The previous run's summary and unpublished reports are not this run's publication.
+  const old = "https://reports.example/old/awesome/index.html";
+  assert.equal(
+    publishedReport(
+      ctx(
+        report(old),
+        report("https://reports.example/draft", false),
+        report("https://reports.example/new/"),
+      ),
+      good,
+      new Set([old]),
+    ).id,
+    "new",
+  );
+
+  for (const [name, context, tok, message] of [
+    ["only the previous report", ctx(report(old)), good, /No published Allure report/],
+    [
+      "unpublished",
+      ctx(report("https://reports.example/x/", false)),
+      good,
+      /No published Allure report/,
+    ],
+    ["no remote link", ctx({ published: true }), good, /No published Allure report/],
+    ["not a Storage token", ctx(report(old)), "plain-secret", /Storage token is required/],
+    [
+      "wrong token prefix",
+      ctx(report(old)),
+      token("https://reports.example", "ars2"),
+      /Storage token is required/,
+    ],
+    [
+      "non-HTTP origin",
+      ctx(report(old)),
+      token("ftp://reports.example"),
+      /Invalid Storage token origin/,
+    ],
+    [
+      "origin with a username",
+      ctx(report(old)),
+      token("https://u@reports.example"),
+      /Invalid Storage token origin/,
+    ],
+    [
+      "origin with a password",
+      ctx(report(old)),
+      token("https://:p@reports.example"),
+      /Invalid Storage token origin/,
+    ],
+    [
+      "origin with a path",
+      ctx(report(old)),
+      token("https://reports.example/base"),
+      /Invalid Storage token origin/,
+    ],
+    [
+      "other host",
+      ctx(report("https://evil.example/run/")),
+      good,
+      /does not match the project token/,
+    ],
+    [
+      "other scheme",
+      ctx(report("http://reports.example/run/")),
+      good,
+      /does not match the project token/,
+    ],
+    [
+      "other port",
+      ctx(report("https://reports.example:8443/run/")),
+      good,
+      /does not match the project token/,
+    ],
+    [
+      "empty report ID",
+      ctx(report("https://reports.example/")),
+      good,
+      /Invalid published report ID/,
+    ],
+    [
+      "encoded report ID",
+      ctx(report("https://reports.example/a%2Fb/")),
+      good,
+      /Invalid published report ID/,
+    ],
+  ]) {
+    const previous = name === "only the previous report" ? new Set([old]) : new Set();
+    assert.throws(() => publishedReport(context, tok, previous), message, name);
+  }
 });

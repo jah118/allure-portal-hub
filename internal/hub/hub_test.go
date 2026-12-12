@@ -30,6 +30,8 @@ type fakeStorage struct {
 	failComplete    bool
 	outage          bool
 	historyRepo     string
+	historyLimit    string
+	uploadStatus    int // when set, Storage answers file uploads with this status
 	completionCalls map[string]int
 	completionAuth  map[string]string
 }
@@ -51,6 +53,7 @@ func (f *fakeStorage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, 200, map[string]bool{"pong": true})
 	case r.URL.Path == "/api/history":
 		f.historyRepo = r.URL.Query().Get("repo")
+		f.historyLimit = r.URL.Query().Get("limit")
 		httpjson.Write(w, 200, map[string]any{"history": []any{}})
 	case r.URL.Path == "/api/reports":
 		var v struct {
@@ -63,6 +66,10 @@ func (f *fakeStorage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/reports/") && !strings.HasSuffix(r.URL.Path, "/files"):
 		httpjson.Write(w, 200, map[string]bool{"updated": true})
 	case r.URL.Path == "/api/assets" || strings.HasSuffix(r.URL.Path, "/files"):
+		if f.uploadStatus != 0 {
+			w.WriteHeader(f.uploadStatus)
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		f.files[r.URL.Path+"?"+r.URL.RawQuery] = string(b)
 		httpjson.Write(w, 200, map[string]bool{"uploaded": true})
