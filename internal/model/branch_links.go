@@ -6,14 +6,17 @@ import (
 	"strings"
 )
 
+// branchPlaceholder marks where a branch URL template takes the branch name.
+const branchPlaceholder = "{branch}"
+
 func validateBranchURLTemplate(s string) error {
 	if s == "" {
 		return nil
 	}
 	u, err := url.Parse(s)
-	if err != nil || ValidateURL(s) != nil || strings.Count(s, "{branch}") != 1 ||
-		strings.ContainsAny(strings.ReplaceAll(s, "{branch}", ""), "{}") ||
-		(!strings.Contains(u.Path, "{branch}") && !strings.Contains(u.RawQuery, "{branch}")) {
+	if err != nil || ValidateURL(s) != nil || strings.Count(s, branchPlaceholder) != 1 ||
+		strings.ContainsAny(strings.ReplaceAll(s, branchPlaceholder, ""), "{}") ||
+		(!strings.Contains(u.Path, branchPlaceholder) && !strings.Contains(u.RawQuery, branchPlaceholder)) {
 		return errors.New("branch URL template must be an absolute http(s) URL without credentials, with {branch} once in its path or query")
 	}
 	return nil
@@ -49,12 +52,12 @@ func (p Project) BranchURL(branch string) string {
 		return ""
 	}
 	u, _ := url.Parse(s)
-	if strings.Contains(u.RawQuery, "{branch}") {
-		return strings.ReplaceAll(s, "{branch}", url.QueryEscape(branch))
+	if strings.Contains(u.RawQuery, branchPlaceholder) {
+		return strings.ReplaceAll(s, branchPlaceholder, url.QueryEscape(branch))
 	}
 	parts := strings.Split(branch, "/")
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
 	}
-	return strings.ReplaceAll(s, "{branch}", strings.Join(parts, "/"))
+	return strings.ReplaceAll(s, branchPlaceholder, strings.Join(parts, "/"))
 }

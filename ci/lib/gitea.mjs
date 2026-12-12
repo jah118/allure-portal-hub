@@ -33,14 +33,14 @@ export async function updateComment({
   const user = await userResponse.json();
 
   let existing;
-  for (let page = 1; !existing; page++) {
+  for (let page = 1; ; page++) {
     const res = await request(`${comments}?limit=${PAGE_SIZE}&page=${page}`);
     if (!res.ok) throw new Error(`Gitea comment lookup failed (HTTP ${res.status})`);
     const batch = await res.json();
     existing = batch.find(
       (c) => c.user?.id === user.id && typeof c.body === "string" && c.body.startsWith(MARKER),
     );
-    if (batch.length < PAGE_SIZE) break;
+    if (existing || batch.length < PAGE_SIZE) break;
     if (page >= MAX_PAGES) throw new Error("Gitea comment pagination exceeded 5000 entries");
   }
 

@@ -68,44 +68,53 @@ function forgeType(env, hostname) {
 
 const PR_PATHS = { github: "pull", gitlab: "-/merge_requests" };
 
+function woodpeckerFacts(env) {
+  return {
+    repo: env.CI_REPO,
+    repositoryUrl: env.CI_REPO_URL,
+    pr: env.CI_COMMIT_PULL_REQUEST || "",
+    source: env.CI_COMMIT_SOURCE_BRANCH || env.CI_COMMIT_BRANCH,
+    target: env.CI_COMMIT_TARGET_BRANCH,
+    run: env.CI_PIPELINE_NUMBER,
+    buildUrl: env.CI_PIPELINE_URL,
+    commit: env.CI_COMMIT_SHA,
+  };
+}
+
+function actionsFacts(env, event) {
+  const repo = env.GITEA_REPOSITORY || env.GITHUB_REPOSITORY;
+  const server = env.GITEA_SERVER_URL || env.GITHUB_SERVER_URL;
+  const repositoryUrl = repo && server ? `${server}/${repo}` : "";
+  const run =
+    env.GITEA_RUN_NUMBER || env.GITHUB_RUN_NUMBER || env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
+  // Forgejo run pages use the per-repository run number; Gitea's look up the run ID first.
+  const page = env.FORGEJO_ACTIONS === "true" ? run : env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
+  return {
+    repo,
+    repositoryUrl,
+    pr: event.number || event.pull_request?.number || env.GITEA_PR_NUMBER || "",
+    source:
+      env.GITEA_HEAD_REF ||
+      env.GITHUB_HEAD_REF ||
+      event.pull_request?.head?.ref ||
+      env.GITEA_REF_NAME ||
+      env.GITHUB_REF_NAME,
+    target: env.GITEA_BASE_REF || env.GITHUB_BASE_REF || event.pull_request?.base?.ref,
+    run,
+    buildUrl: repositoryUrl && page ? `${repositoryUrl}/actions/runs/${page}` : "",
+    commit: event.pull_request?.head?.sha || env.GITEA_SHA || env.GITHUB_SHA,
+  };
+}
+
 // Reads repository, branch, PR and build facts from Woodpecker or Gitea/Forgejo Actions variables,
 // which Allure cannot detect. Forgejo mirrors its variables under the GITHUB_ names.
 export function metadata(env, event = {}) {
   const woodpecker = Boolean(env.CI_PIPELINE_NUMBER || env.CI_PIPELINE_URL);
-  const repo = woodpecker ? env.CI_REPO : env.GITEA_REPOSITORY || env.GITHUB_REPOSITORY;
-  const server = env.GITEA_SERVER_URL || env.GITHUB_SERVER_URL;
-  const repositoryUrl = woodpecker ? env.CI_REPO_URL : repo && server ? `${server}/${repo}` : "";
-  const pr = String(
-    woodpecker
-      ? env.CI_COMMIT_PULL_REQUEST || ""
-      : event.number || event.pull_request?.number || env.GITEA_PR_NUMBER || "",
-  );
+  const facts = woodpecker ? woodpeckerFacts(env) : actionsFacts(env, event);
+  const { repo, repositoryUrl, source, run, buildUrl, commit } = facts;
+  const pr = String(facts.pr);
   const isPR = /^[1-9]\d*$/.test(pr);
-  const source = woodpecker
-    ? env.CI_COMMIT_SOURCE_BRANCH || env.CI_COMMIT_BRANCH
-    : env.GITEA_HEAD_REF ||
-      env.GITHUB_HEAD_REF ||
-      event.pull_request?.head?.ref ||
-      env.GITEA_REF_NAME ||
-      env.GITHUB_REF_NAME;
-  const target = !isPR
-    ? ""
-    : woodpecker
-      ? env.CI_COMMIT_TARGET_BRANCH
-      : env.GITEA_BASE_REF || env.GITHUB_BASE_REF || event.pull_request?.base?.ref;
-  const run = woodpecker
-    ? env.CI_PIPELINE_NUMBER
-    : env.GITEA_RUN_NUMBER || env.GITHUB_RUN_NUMBER || env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
-  // Forgejo run pages use the per-repository run number; Gitea's look up the run ID first.
-  const page = env.FORGEJO_ACTIONS === "true" ? run : env.GITEA_RUN_ID || env.GITHUB_RUN_ID;
-  const buildUrl = woodpecker
-    ? env.CI_PIPELINE_URL
-    : repositoryUrl && page
-      ? `${repositoryUrl}/actions/runs/${page}`
-      : "";
-  const commit = woodpecker
-    ? env.CI_COMMIT_SHA
-    : event.pull_request?.head?.sha || env.GITEA_SHA || env.GITHUB_SHA;
+  const target = isPR ? facts.target : "";
 
   if (!repo || !source || !repositoryUrl || (isPR && !target)) {
     throw new Error(
