@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -544,4 +544,13 @@ test("the publisher and local entry points run when started through a symlink", 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("allure and @allurereport/ci stay on the same exact version", async () => {
+  // The publisher reads report context with @allurereport/ci from reports allure generated.
+  const { dependencies } = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  assert.match(dependencies.allure, /^\d+\.\d+\.\d+$/);
+  assert.equal(dependencies["@allurereport/ci"], dependencies.allure);
 });
