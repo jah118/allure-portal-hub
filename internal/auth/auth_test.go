@@ -91,4 +91,8 @@ func TestPasswordAndMalformedEncodings(t *testing.T) {
 	if CheckPassword(current, strings.Repeat("a", maxPasswordBytes+1)) {
 		t.Fatal("overlong password accepted")
 	}
+	longest := strings.Repeat("a", maxPasswordBytes)
+	if encoded, err := Password(longest); err != nil || !CheckPassword(encoded, longest) {
+		t.Fatal("a password of exactly the maximum length must verify", err)
+	}
 }

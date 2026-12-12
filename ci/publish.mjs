@@ -103,7 +103,7 @@ function generate(env, m, resultDirs, output) {
 }
 
 // publishedReport checks that Allure published to the origin the project token belongs to.
-function publishedReport(context, token, previous) {
+export function publishedReport(context, token, previous) {
   const published = context.reports.filter(
     (r) => r.published && r.remoteHref && !previous.has(r.remoteHref),
   );

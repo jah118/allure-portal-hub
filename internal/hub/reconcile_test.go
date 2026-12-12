@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -145,5 +146,49 @@ func TestReconcileStopsReplayingWhenContextIsCanceled(t *testing.T) {
 	second, err := h.Store.Run(context.Background(), "second-pending")
 	if err != nil || second.State != "completing" {
 		t.Fatal("later intent was changed after cancellation", second.State, err)
+	}
+}
+
+// A pending completion is dropped only when it is past the draft TTL and Storage no longer has
+// the report; a fresh one, or a Storage outage, keeps it for a later retry.
+func TestStaleCompletionCleanup(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stale  bool
+		status int
+		want   string
+	}{
+		{"stale and gone", true, http.StatusNotFound, model.StateDeleted},
+		{"stale during outage", true, http.StatusServiceUnavailable, model.StateCompleting},
+		{"fresh and gone", false, http.StatusNotFound, model.StateCompleting},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, _ := testHub(t)
+			ctx := context.Background()
+			create(t, h, credential(t, h, "one"), "pending")
+			if err := h.Store.BeginCompletion(ctx, "pending", json.RawMessage(`{"historyPoint":{}}`)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.stale {
+				if _, err := h.Store.DB.ExecContext(ctx, "UPDATE reports SET updated_at=? WHERE id='pending'", time.Now().Add(-25*time.Hour).Unix()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var calls atomic.Int32
+			h.Storage.HTTP.Transport = completionTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/api/reports/pending/complete" {
+					calls.Add(1)
+					return &http.Response{StatusCode: tc.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+				}
+				return http.DefaultTransport.RoundTrip(r)
+			})
+			_ = h.Reconcile(ctx) // a failed retry is reported as an error; the state is what matters here
+			if calls.Load() == 0 {
+				t.Fatal("reconciliation did not retry the completion")
+			}
+			if state := mustRun(t, h, "pending").State; state != tc.want {
+				t.Fatalf("state: %s, want %s", state, tc.want)
+			}
+		})
 	}
 }
