@@ -458,6 +458,36 @@ test("Gitea comments preserve the installation subpath and ignore somebody else'
   assert.equal(calls[2].method, "POST");
   assert.ok(calls.every((call) => call.signal instanceof AbortSignal));
 });
+test("Gitea comment lookup pages until it finds the marker, then stops", async () => {
+  const calls = [];
+  const others = (from) =>
+    Array.from({ length: 50 }, (_, i) => ({ id: from + i, user: { id: 8 }, body: "other" }));
+  await updateComment({
+    repositoryUrl: "https://git.example/team/app",
+    repo: "team/app",
+    prNumber: "4",
+    token: "secret",
+    body: "Summary",
+    fetcher: async (url, options) => {
+      calls.push({ url, ...options });
+      const page2 = others(100);
+      page2[20] = { id: 120, user: { id: 7 }, body: "<!-- allure-portal-hub-report-summary -->" };
+      return {
+        ok: true,
+        json: async () => {
+          if (url.endsWith("/user")) return { id: 7 };
+          return url.endsWith("page=1") ? others(0) : page2;
+        },
+      };
+    },
+  });
+  // Both pages are full: page 1 has no match so lookup continues; page 2's match stops it.
+  assert.deepEqual(
+    calls.map((call) => call.url.split("?")[1] ?? call.method ?? "user"),
+    ["user", "limit=50&page=1", "limit=50&page=2", "PATCH"],
+  );
+  assert.equal(calls[3].url, "https://git.example/api/v1/repos/team/app/issues/comments/120");
+});
 test("Gitea rejects failed identity lookups before changing comments", async () => {
   let calls = 0;
   await assert.rejects(

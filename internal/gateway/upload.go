@@ -25,7 +25,11 @@ func (g *Gateway) uploadReportFile(w http.ResponseWriter, r *http.Request, p pub
 
 // unlocked is the publish lock of the upload endpoints, which take the shared lock themselves
 // once the body has arrived.
-func unlocked() func() { return func() {} }
+func unlocked() func() {
+	return func() {
+		// Nothing to release: upload takes and releases the shared lock itself.
+	}
+}
 
 // upload stages one file and forwards it to Storage. A file that is not part of a draft is a
 // shared asset, whose content may never change once uploaded.
