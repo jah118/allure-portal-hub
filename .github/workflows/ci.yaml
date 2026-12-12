@@ -40,7 +40,8 @@ jobs:
         id: go-tests
         run: |
           mkdir -p "$RUNNER_TEMP/allure-results/go"
-          go run gotest.tools/gotestsum@v1.13.0 --junitfile "$RUNNER_TEMP/allure-results/go/go-junit.xml" -- -race ./... -count=1 -timeout 10m
+          go run gotest.tools/gotestsum@v1.13.0 --junitfile "$RUNNER_TEMP/allure-results/go/go-junit.xml" -- -race ./... -count=1 -timeout 10m \
+            -coverpkg=./... -coverprofile="$RUNNER_TEMP/go-cover.out"
       - name: Run Node unit tests
         if: "!cancelled()"
         id: node-tests
@@ -102,6 +103,9 @@ jobs:
             fi
             printf '\n\n'
             printf -- '- Go suite: %s\n' "$GO_OUTCOME"
+            if [[ -s "$RUNNER_TEMP/go-cover.out" ]]; then
+              printf -- '- Go coverage: %s of statements\n' "$(go tool cover -func="$RUNNER_TEMP/go-cover.out" | awk 'END {print $NF}')"
+            fi
             printf -- '- Node suite: %s\n' "$NODE_OUTCOME"
             if [[ "$GO_RESULTS" != true ]]; then echo '- Go results missing.'; fi
             if [[ "$NODE_RESULTS" != true ]]; then echo '- Node results missing.'; fi

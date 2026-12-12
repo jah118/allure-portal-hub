@@ -1,6 +1,6 @@
 # Development and tests
 
-Use Go 1.27+ and Node 22+; the CI examples use Node 24.
+Use Go 1.27+ and Node 24+.
 Run commands from the repository root. Docker tests need the Linux engine.
 GNU Make with a POSIX shell is optional; `make help` lists shortcuts.
 
@@ -15,6 +15,7 @@ npm run format:check
 ```
 
 `make fast` also checks Go formatting, generated OpenAPI code, and Staticcheck.
+`make cover` prints Go statement coverage across packages.
 
 ## Run during development
 

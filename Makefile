@@ -90,6 +90,12 @@ test: ## Run Go and JS unit tests
 	go test ./... -count=1
 	npm test
 
+.PHONY: cover
+cover: ## Run Go tests and print coverage across packages (profile in .local/cover.out)
+	@mkdir -p .local
+	go test ./... -count=1 -coverpkg=./... -coverprofile=.local/cover.out
+	go tool cover -func=.local/cover.out | tail -n 1
+
 .PHONY: test-race
 test-race: ## Run Go tests with the race detector (needs cgo)
 	CGO_ENABLED=1 go test -race ./... -count=1 -timeout 10m
