@@ -17,6 +17,7 @@ or `vMAJOR.MINOR.PATCH` for stable. Stable versions must be newer than the previ
 
 The [release workflow](../.github/workflows/release.yaml) validates the tag, runs CI, publishes both images for amd64
 and arm64, and creates release notes with digests and pull commands. Only stable releases update `latest`.
+Each release attaches an SPDX SBOM per image and platform, such as `allure-portal-hub-ci-arm64.spdx.json`.
 Tags must point to commits in `main` history. Releases run one at a time.
 
 ## If it fails
@@ -39,3 +40,18 @@ docker buildx imagetools inspect "ghcr.io/jah118/allure-portal-hub-ci:$VERSION"
 PORTAL_IMAGE="ghcr.io/jah118/allure-portal-hub:$VERSION" \
   PUBLISHER_IMAGE="ghcr.io/jah118/allure-portal-hub-ci:$VERSION" npm run test:containers
 ```
+
+## SBOM and provenance
+
+Each image also carries its SBOM and build provenance as BuildKit attestations: the SBOM lists the Go modules or npm
+packages and the OS packages, and the provenance records the exact base images the build used. Read them from GHCR:
+
+```sh
+# Bash / Git Bash, signed in to GHCR; VERSION as above.
+IMAGE="ghcr.io/jah118/allure-portal-hub:$VERSION"
+docker buildx imagetools inspect "$IMAGE" --format '{{ json (index .SBOM "linux/amd64").SPDX }}' > sbom.spdx.json
+docker buildx imagetools inspect "$IMAGE" --format '{{ json (index .Provenance "linux/amd64") }}'
+```
+
+GitHub artifact attestations (`gh attestation verify`) are not published: GitHub offers them only for public repositories
+on this plan.

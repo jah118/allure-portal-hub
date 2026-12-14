@@ -135,7 +135,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Tag latest and create the release
+      - name: Tag latest and create the release with SBOMs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -146,11 +146,19 @@ jobs:
           for name in allure-portal-hub allure-portal-hub-ci; do
             image="$REGISTRY/$name"
             digest=$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+            # BuildKit's SPDX SBOM per platform; jq -e fails the release if one is missing.
+            for platform in linux/amd64 linux/arm64; do
+              sbom="$RUNNER_TEMP/$name-${platform#linux/}.spdx.json"
+              docker buildx imagetools inspect "$image@$digest" --format "{{ json (index .SBOM \"$platform\").SPDX }}" |
+                jq -e 'select(.spdxVersion)' > "$sbom"
+              sboms+=("$sbom")
+            done
             if [ "$PRERELEASE" = false ]; then
               docker buildx imagetools create -t "$image:latest" "$image@$digest"
             fi
             notes+=$'\n'"\`\`\`sh"$'\n'"docker pull $image:$TAG"$'\n'"# $image@$digest"$'\n'"\`\`\`"$'\n'
           done
+          notes+=$'\n'"SPDX SBOMs for each image and platform are attached below."$'\n'
           flags=(--verify-tag --title "$TAG" --generate-notes --notes "$notes")
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
-          gh release create "$TAG" "${flags[@]}"
+          gh release create "$TAG" "${flags[@]}" "${sboms[@]}"
