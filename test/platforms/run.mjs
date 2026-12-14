@@ -575,7 +575,7 @@ async function localPlatform() {
   console.log(`\n${name}: publishing from a developer checkout…`);
   const script = [
     "set -eu",
-    "apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null",
+    "apk add --no-cache git >/dev/null",
     "git config --global user.email dev@example.test && git config --global user.name dev",
     "git init -q -b feature/local /work && cd /work",
     "git remote add origin git@git.example.test:team/app.git",
@@ -587,6 +587,9 @@ async function localPlatform() {
   const output = await run("docker", [
     "run",
     "--rm",
+    // The image doubles as a developer machine here and installs git, so it needs root.
+    "--user",
+    "0:0",
     "--network",
     "allure-platforms",
     "-e",

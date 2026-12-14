@@ -63,6 +63,11 @@
       "enabled": false
     },
     {
+      "description": "Dockerfiles use tags only (Sonar docker:S6596); the build provenance records the resolved base digest",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": false
+    },
+    {
       "groupName": "container images",
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["minor", "patch", "digest"]
