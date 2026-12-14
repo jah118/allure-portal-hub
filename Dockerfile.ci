@@ -24,6 +24,7 @@ LABEL org.opencontainers.image.title="Allure Portal Hub CI publisher" \
       org.opencontainers.image.url="https://github.com/jah118/allure-portal-hub" \
       org.opencontainers.image.source="https://github.com/jah118/allure-portal-hub" \
       org.opencontainers.image.documentation="https://github.com/jah118/allure-portal-hub/blob/main/docs/publishing.md" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.base.name="docker.io/library/${BASE_IMAGE}"
 
 # libstdc++ is node's only runtime dependency; tini forwards CI cancellation to node and the Allure CLI it spawns.

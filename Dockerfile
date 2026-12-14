@@ -33,6 +33,7 @@ LABEL org.opencontainers.image.title="Allure Portal Hub" \
       org.opencontainers.image.url="https://github.com/jah118/allure-portal-hub" \
       org.opencontainers.image.source="https://github.com/jah118/allure-portal-hub" \
       org.opencontainers.image.documentation="https://github.com/jah118/allure-portal-hub/blob/main/docs/deployment.md" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.base.name="${BASE_IMAGE}"
 
 # No shell in the runtime image, so /data is made in the build stage. Keep UID 10001: existing volumes are owned by it.
