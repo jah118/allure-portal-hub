@@ -542,7 +542,8 @@ async function woodpeckerPlatform() {
   });
   await up("woodpecker");
   await waitFor(`${name} server`, async () => (await fetch(`${server}/healthz`)).ok, 120_000);
-  await up("woodpecker-agent");
+  // A recreated server has a new database, so the agent must re-register rather than keep its old ID.
+  await up("--force-recreate", "woodpecker-agent");
   const token = await woodpeckerToken(local, "http://woodpecker:8000");
   const wp = (path, method, body) =>
     request(`${server}/api${path}`, { method, token, scheme: "Bearer", body });
@@ -628,7 +629,8 @@ async function woodpeckerGitlabPlatform() {
   });
   await up("woodpecker");
   await waitFor(`${name} server`, async () => (await fetch(`${server}/healthz`)).ok, 120_000);
-  await up("woodpecker-agent");
+  // A recreated server has a new database, so the agent must re-register rather than keep its old ID.
+  await up("--force-recreate", "woodpecker-agent");
   const token = await gitlabWoodpeckerToken(local, "http://woodpecker:8000");
   const wp = (path, method, body) =>
     request(`${server}/api${path}`, { method, token, scheme: "Bearer", body });
