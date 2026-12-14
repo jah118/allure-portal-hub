@@ -1,6 +1,7 @@
 # Consumer repository example. Set ALLURE_TOKEN as a masked CI/CD variable, and optionally
 # ALLURE_COMMENT_TOKEN as a project access token with the api scope for merge request comments.
-# Fork merge requests do not receive these variables; publishing them is out of scope.
+# Fork merge requests run in the fork without these variables, so the allure job fails with
+# "ALLURE_TOKEN is required" and publishes nothing; set ALLURE_SKIP_WITHOUT_TOKEN: "true" on it to skip instead.
 stages: [test, report]
 
 workflow:
