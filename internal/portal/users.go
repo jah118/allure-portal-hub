@@ -124,7 +124,7 @@ func (p *Portal) submitUserForm(w http.ResponseWriter, r *http.Request, admin mo
 	in := userForm(r)
 	_, err := p.saveUser(r.Context(), admin, id, in)
 	if err == nil {
-		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		http.Redirect(w, r, adminPath, http.StatusSeeOther)
 		return
 	}
 	data, loadErr := p.adminData(r.Context(), admin)

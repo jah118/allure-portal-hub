@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { runInNewContext } from "node:vm";
+import { fileURLToPath } from "node:url";
+import { runInNewContext as runInContext } from "node:vm";
 
-const source = await readFile(
-  new URL("../../internal/portal/web/static/page.js", import.meta.url),
-  "utf8",
-);
+const script = new URL("../../internal/portal/web/static/page.js", import.meta.url);
+const source = await readFile(script, "utf8");
+// A filename lets coverage attribute the script to its file.
+const runInNewContext = (code, context) =>
+  runInContext(code, context, { filename: fileURLToPath(script) });
 
 test("project switcher filters name and slug and Escape returns focus", () => {
   const options = [

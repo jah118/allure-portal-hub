@@ -50,7 +50,7 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 	branch := r.URL.Query().Get("branch")
 	runs, err := p.store.Runs(ctx, project.Slug, branch, before)
 	if err != nil {
-		p.deny(w, r, http.StatusInternalServerError, "cannot list reports")
+		p.deny(w, r, http.StatusInternalServerError, msgListReports)
 		return
 	}
 	branches, err := p.store.Branches(ctx, project.Slug)
@@ -68,7 +68,7 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		return
 	}
 	if next, err = p.nextPage(ctx, project.Slug, branch, runs); err != nil {
-		p.deny(w, r, http.StatusInternalServerError, "cannot list reports")
+		p.deny(w, r, http.StatusInternalServerError, msgListReports)
 		return
 	}
 	p.render(w, r, "project", page{

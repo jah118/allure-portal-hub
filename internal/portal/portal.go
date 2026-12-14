@@ -100,20 +100,20 @@ func (p *Portal) manage(handle func(w http.ResponseWriter, r *http.Request, user
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := session(r).User
 		if user.ID == "" {
-			p.deny(w, r, http.StatusUnauthorized, "sign in required")
+			p.deny(w, r, http.StatusUnauthorized, msgSignIn)
 			return
 		}
 		defer p.publication.Exclusive()()
 		// Revalidate after waiting: revocation or a role change may have happened under this lock.
 		cookie, err := r.Cookie(p.sessionCookieName())
 		if err != nil || len(cookie.Value) > maxSessionCookie {
-			p.deny(w, r, http.StatusUnauthorized, "sign in required")
+			p.deny(w, r, http.StatusUnauthorized, msgSignIn)
 			return
 		}
 		current, err := p.store.Session(r.Context(), auth.Hash(cookie.Value))
 		previous := session(r)
 		if err != nil || current.User.ID != previous.User.ID || current.CSRF != previous.CSRF {
-			p.deny(w, r, http.StatusUnauthorized, "sign in required")
+			p.deny(w, r, http.StatusUnauthorized, msgSignIn)
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, current))

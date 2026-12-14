@@ -22,6 +22,7 @@ const (
 	maxReportNameBytes = 500
 	maxCompletionBody  = 32 << 20
 	defaultHistorySize = "10"
+	msgImmutable       = "report is immutable"
 )
 
 // publisher is the CI caller: the project its token publishes to and the token itself, which is
@@ -151,7 +152,7 @@ func (g *Gateway) ownRun(w http.ResponseWriter, r *http.Request, p publisher) (m
 func (g *Gateway) ownDraft(w http.ResponseWriter, r *http.Request, p publisher) (model.Run, bool) {
 	run, ok := g.ownRun(w, r, p)
 	if ok && run.State != model.StateDraft {
-		httpjson.Error(w, http.StatusConflict, "report is immutable")
+		httpjson.Error(w, http.StatusConflict, msgImmutable)
 		return run, false
 	}
 	return run, ok
@@ -225,7 +226,7 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		return
 	}
 	if saved.State != model.StateDraft && saved.State != model.StateFailed {
-		httpjson.Error(w, http.StatusConflict, "report is immutable")
+		httpjson.Error(w, http.StatusConflict, msgImmutable)
 		return
 	}
 	// The project slug, not the client's repo field, is the Storage repository.
@@ -302,7 +303,7 @@ func (g *Gateway) saveMetadata(w http.ResponseWriter, r *http.Request, p publish
 		return
 	}
 	if run.State != model.StateReady && run.State != model.StateDraft {
-		httpjson.Error(w, http.StatusConflict, "report is immutable")
+		httpjson.Error(w, http.StatusConflict, msgImmutable)
 		return
 	}
 	if err := g.store.Summary(r.Context(), run.ID, run.Summary, m); err != nil {
@@ -324,7 +325,7 @@ func (g *Gateway) completeReport(w http.ResponseWriter, r *http.Request, p publi
 		return
 	}
 	if run.State != model.StateDraft && run.State != model.StateCompleting {
-		httpjson.Error(w, http.StatusConflict, "report is immutable")
+		httpjson.Error(w, http.StatusConflict, msgImmutable)
 		return
 	}
 	var input map[string]json.RawMessage

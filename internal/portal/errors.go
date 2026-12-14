@@ -17,6 +17,13 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.msg }
 
+// Messages shared by several handlers.
+const (
+	msgSignIn      = "sign in required"
+	msgListReports = "cannot list reports"
+	msgSaveToken   = "cannot save token"
+)
+
 func fail(status int, msg string) error { return &apiError{status: status, msg: msg} }
 
 // storageFailed mirrors httpjson.StorageError for operations that report through apiError.

@@ -30,7 +30,7 @@ func (p *Portal) issueToken(ctx context.Context, user model.User, slug, name str
 	}
 	token, err := p.store.AddToken(ctx, project.Slug, name, auth.Hash(secret))
 	if err != nil {
-		return project, "", model.Token{}, fail(http.StatusInternalServerError, "cannot save token")
+		return project, "", model.Token{}, fail(http.StatusInternalServerError, msgSaveToken)
 	}
 	return project, secret, token, nil
 }
@@ -54,7 +54,7 @@ func (p *Portal) replaceToken(ctx context.Context, user model.User, slug, id str
 	}
 	token, err := p.store.RotateToken(ctx, project.Slug, id, auth.Hash(secret))
 	if err != nil {
-		return project, "", model.Token{}, fail(http.StatusInternalServerError, "cannot save token")
+		return project, "", model.Token{}, fail(http.StatusInternalServerError, msgSaveToken)
 	}
 	return project, secret, token, nil
 }
@@ -164,7 +164,7 @@ func (p *Portal) sharedTokenForm(w http.ResponseWriter, r *http.Request, user mo
 		return
 	}
 	if err = p.store.SetSetting(r.Context(), store.SharedTokenKey, auth.Hash(secret)); err != nil {
-		p.deny(w, r, http.StatusInternalServerError, "cannot save token")
+		p.deny(w, r, http.StatusInternalServerError, msgSaveToken)
 		return
 	}
 	p.render(w, r, "token", page{Title: "Copy shared CI token", Token: secret})
@@ -178,7 +178,7 @@ func (p *Portal) revokeSharedTokenForm(w http.ResponseWriter, r *http.Request, u
 		p.deny(w, r, http.StatusInternalServerError, "cannot revoke token")
 		return
 	}
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath, http.StatusSeeOther)
 }
 
 func (p *Portal) revokeTokenForm(w http.ResponseWriter, r *http.Request, user model.User) {
@@ -187,5 +187,5 @@ func (p *Portal) revokeTokenForm(w http.ResponseWriter, r *http.Request, user mo
 		p.projectActionFailed(w, r, user, err, "")
 		return
 	}
-	http.Redirect(w, r, "/admin/projects/"+slug, http.StatusSeeOther)
+	http.Redirect(w, r, adminProjects+slug, http.StatusSeeOther)
 }

@@ -9,6 +9,8 @@ import (
 	"net/http"
 )
 
+const contentType = "Content-Type"
+
 // MaxBody is the default request body limit for JSON endpoints.
 const MaxBody = 1 << 20
 
@@ -20,7 +22,7 @@ func Write(w http.ResponseWriter, status int, data any) {
 		slog.Error("encode JSON response", "error", err)
 		status, body = http.StatusInternalServerError, []byte(`{"error":"internal error"}`)
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(contentType, "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
 }
@@ -67,8 +69,8 @@ func Forward(w http.ResponseWriter, res *http.Response, err error) {
 		StorageError(w, res.StatusCode, fmt.Errorf("HTTP %d", res.StatusCode))
 		return
 	}
-	if v := res.Header.Get("Content-Type"); v != "" {
-		w.Header().Set("Content-Type", v)
+	if v := res.Header.Get(contentType); v != "" {
+		w.Header().Set(contentType, v)
 	}
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)

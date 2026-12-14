@@ -101,7 +101,7 @@ func (p *Portal) sessionCookieName() string {
 func (p *Portal) getSession(w http.ResponseWriter, r *http.Request) {
 	s := session(r)
 	if s.User.ID == "" {
-		httpjson.Error(w, http.StatusUnauthorized, "sign in required")
+		httpjson.Error(w, http.StatusUnauthorized, msgSignIn)
 		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]any{"user": s.User, "csrf": s.CSRF})
@@ -111,10 +111,10 @@ func (p *Portal) getSession(w http.ResponseWriter, r *http.Request) {
 func loginReturnPath(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(raw, "\\\r\n") {
-		return "/admin"
+		return adminPath
 	}
-	if u.Path != "/admin" && !strings.HasPrefix(u.Path, "/admin/") {
-		return "/admin"
+	if u.Path != adminPath && !strings.HasPrefix(u.Path, adminPath+"/") {
+		return adminPath
 	}
 	return u.RequestURI()
 }
