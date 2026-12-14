@@ -113,6 +113,8 @@ docker push YOUR_REGISTRY/allure-portal-hub-ci:YOUR_TAG
 Replace the image reference in the GitLab or Woodpecker example with your image.
 The image starts `ci/publish.mjs` automatically, uses `/workspace` as its working directory, and accepts
 results directories as arguments. GitLab clears this entry point and invokes the helper explicitly.
+It runs as the non-root user `10001` and writes `allure-report/` (or `ALLURE_OUTPUT`) into the working directory,
+so that directory must be writable by it. Woodpecker and GitLab workspaces are; elsewhere, pass `--user`.
 
 To run without Docker, check out a pinned hub version and install its dependencies there:
 
@@ -149,6 +151,7 @@ export CI_PIPELINE_NUMBER='42'
 export CI_PIPELINE_URL='https://ci.example/team/app/builds/42'
 
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
   -v "$PWD:/workspace" \
   -e ALLURE_TOKEN \
   -e CI_FORGE_TYPE -e CI_REPO -e CI_REPO_URL \

@@ -108,6 +108,10 @@ services:
         sidekiq['concurrency'] = 5
         gitlab_kas['enable'] = false
         registry['enable'] = false
+        # run.mjs polls /-/readiness from the host, outside the default localhost-only allowlist.
+        gitlab_rails['monitoring_whitelist'] = ['0.0.0.0/0', '::/0']
+    # First-boot reconfigure can fail on a runit race; a second boot succeeds.
+    restart: on-failure:3
     ports:
       - "127.0.0.1:13003:80"
 

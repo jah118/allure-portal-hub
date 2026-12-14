@@ -1,9 +1,13 @@
 # syntax=docker/dockerfile:1
 
+# The runtime base, in one place so the base.name label matches FROM.
+# Distroless static has CA certificates, tzdata and /tmp, but no shell or package manager.
+# It publishes no version tags; nonroot is its recommended variant (USER below still applies).
+ARG BASE_IMAGE=gcr.io/distroless/static-debian13:nonroot
 ARG BUILDPLATFORM
 
 # Build on the native platform and cross-compile, so multi-arch builds skip emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -18,15 +22,22 @@ ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/allure-portal-hub ./cmd/allure-portal-hub
+    go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/allure-portal-hub ./cmd/allure-portal-hub \
+ && install -d -m 0700 /out/data
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM ${BASE_IMAGE}
+ARG BASE_IMAGE
+# Static OCI labels for every build; the release workflow adds version, revision and created.
+LABEL org.opencontainers.image.title="Allure Portal Hub" \
+      org.opencontainers.image.description="Self-hosted portal for Allure 3 reports from multiple projects, published to Allure Report Storage." \
+      org.opencontainers.image.url="https://github.com/jah118/allure-portal-hub" \
+      org.opencontainers.image.source="https://github.com/jah118/allure-portal-hub" \
+      org.opencontainers.image.documentation="https://github.com/jah118/allure-portal-hub/blob/main/docs/deployment.md" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}"
 
-RUN addgroup -S -g 10001 app \
- && adduser -S -D -H -u 10001 -G app app \
- && install -d -m 0700 -o app -g app /data
-
+# No shell in the runtime image, so /data is made in the build stage. Keep UID 10001: existing volumes are owned by it.
 COPY --from=build /out/allure-portal-hub /usr/local/bin/allure-portal-hub
+COPY --from=build --chown=10001:10001 /out/data /data
 
 ENV DATA_DIR=/data
 EXPOSE 8080 8081

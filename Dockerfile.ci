@@ -1,7 +1,45 @@
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+# syntax=docker/dockerfile:1
+
+# Keep the node tag on the same Alpine release as BASE_IMAGE, so the copied binary finds matching libraries.
+ARG NODE_IMAGE=node:24-alpine3.24
+# The runtime base, in one place so the base.name label matches FROM.
+ARG BASE_IMAGE=alpine:3.24
+ARG BUILDPLATFORM
+
+# The dependencies are plain JavaScript, so install them once on the build platform, without emulation.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 WORKDIR /opt/allure-portal-hub
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts --omit=dev
-COPY ci ./ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --ignore-scripts --omit=dev
+
+FROM ${NODE_IMAGE} AS node
+
+# Node without npm, yarn or corepack: the publisher only needs the runtime.
+FROM ${BASE_IMAGE}
+ARG BASE_IMAGE
+# Static OCI labels for every build; the release workflow adds version, revision and created.
+LABEL org.opencontainers.image.title="Allure Portal Hub CI publisher" \
+      org.opencontainers.image.description="Publishes allure-results from CI pipelines to an Allure Portal Hub." \
+      org.opencontainers.image.url="https://github.com/jah118/allure-portal-hub" \
+      org.opencontainers.image.source="https://github.com/jah118/allure-portal-hub" \
+      org.opencontainers.image.documentation="https://github.com/jah118/allure-portal-hub/blob/main/docs/publishing.md" \
+      org.opencontainers.image.base.name="docker.io/library/${BASE_IMAGE}"
+
+# libstdc++ is node's only runtime dependency; tini forwards CI cancellation to node and the Allure CLI it spawns.
+RUN apk add --no-cache libstdc++ tini
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=deps /opt/allure-portal-hub/node_modules /opt/allure-portal-hub/node_modules
+COPY package.json /opt/allure-portal-hub/
+COPY ci /opt/allure-portal-hub/ci
+
+ENV NODE_ENV=production
 WORKDIR /workspace
-ENTRYPOINT ["node", "/opt/allure-portal-hub/ci/publish.mjs"]
+# Numeric, so Kubernetes runAsNonRoot can verify it. The publisher writes allure-report/ (or ALLURE_OUTPUT)
+# into the job workspace, which Woodpecker (0777) and GitLab (umask 0000) leave writable for any user.
+USER 10001:10001
+
+# A one-shot CI job, not a service: there is nothing to probe while it runs.
+HEALTHCHECK NONE
+
+ENTRYPOINT ["/sbin/tini", "-g", "--", "node", "/opt/allure-portal-hub/ci/publish.mjs"]

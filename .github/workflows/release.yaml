@@ -62,6 +62,7 @@ jobs:
         include:
           - name: allure-portal-hub
             dockerfile: Dockerfile
+            # title, description: keep in step with the LABEL in the Dockerfile.
             title: Allure Portal Hub
             description: Self-hosted portal for Allure 3 reports from multiple projects, published to Allure Report Storage.
             documentation: docs/deployment.md
@@ -98,7 +99,7 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ matrix.name }}
           tags: type=raw,value=${{ github.ref_name }}
           flavor: latest=false
-          # Defaults come from the repository; both images share it, so name each one.
+          # Defaults come from the repository and would replace the Dockerfile LABELs, so repeat them here.
           # created is the commit date, so a retry of the same commit yields the same metadata.
           labels: &image-metadata |
             org.opencontainers.image.title=${{ matrix.title }}
