@@ -38,6 +38,9 @@ func TestTokenForms(t *testing.T) {
 	if _, err = h.Store.TokenProject(ctx, auth.Hash(issued)); err == nil {
 		t.Fatal("rotated secret still works")
 	}
+	if p, err := h.Store.TokenProject(ctx, auth.Hash(rotated)); err != nil || p.Slug != "one" {
+		t.Fatalf("new secret does not publish to the project: %v %+v", err, p)
+	}
 	if w = form(portal, "/admin/projects/one/tokens/missing/rotate", "owner", "csrf=csrf"); w.Code != 404 || !strings.Contains(w.Body.String(), "token not found") {
 		t.Fatalf("rotate unknown token: %d", w.Code)
 	}

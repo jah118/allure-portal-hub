@@ -14,6 +14,8 @@ import (
 
 const (
 	sessionCookie    = "allure-portal-hub_session"
+	adminPath        = "/admin"
+	adminProjects    = adminPath + "/projects/"
 	maxSessionCookie = 128
 	pageCSP          = "default-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; " +
 		"frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -61,7 +63,7 @@ func (p *Portal) middleware(next http.Handler) http.Handler {
 		}
 		s := session(r)
 		if s.User.ID == "" {
-			p.deny(w, r, http.StatusUnauthorized, "sign in required")
+			p.deny(w, r, http.StatusUnauthorized, msgSignIn)
 			return
 		}
 		csrf := r.Header.Get("X-CSRF-Token")

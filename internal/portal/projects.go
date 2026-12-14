@@ -58,12 +58,12 @@ func (p *Portal) listReports(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(query.Get("before"), 10, 64)
 	runs, err := p.store.Runs(r.Context(), project.Slug, query.Get("branch"), before)
 	if err != nil {
-		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
+		httpjson.Error(w, http.StatusInternalServerError, msgListReports)
 		return
 	}
 	next, err := p.nextPage(r.Context(), project.Slug, query.Get("branch"), runs)
 	if err != nil {
-		httpjson.Error(w, http.StatusInternalServerError, "cannot list reports")
+		httpjson.Error(w, http.StatusInternalServerError, msgListReports)
 		return
 	}
 	if next != 0 {
@@ -185,7 +185,7 @@ func (p *Portal) removeBranch(ctx context.Context, user model.User, slug, branch
 	}
 	runs, err := p.store.ActiveRuns(ctx)
 	if err != nil {
-		return fail(http.StatusInternalServerError, "cannot list reports")
+		return fail(http.StatusInternalServerError, msgListReports)
 	}
 	for _, run := range runs {
 		if run.ProjectSlug != project.Slug || run.Branch != branch {
@@ -277,7 +277,7 @@ func (p *Portal) createProjectForm(w http.ResponseWriter, r *http.Request, user 
 		p.projectFormFailed(w, r, user, project, true, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)
+	http.Redirect(w, r, adminProjects+project.Slug, http.StatusSeeOther)
 }
 
 // Open project creation (ANONYMOUS_PROJECTS): a visitor without an account gets a project owned by
@@ -349,7 +349,7 @@ func (p *Portal) adoptProjectForm(w http.ResponseWriter, r *http.Request, user m
 		p.formFailed(w, r, err, "", page{})
 		return
 	}
-	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)
+	http.Redirect(w, r, adminProjects+project.Slug, http.StatusSeeOther)
 }
 
 func (p *Portal) updateProjectForm(w http.ResponseWriter, r *http.Request, user model.User) {
@@ -363,7 +363,7 @@ func (p *Portal) updateProjectForm(w http.ResponseWriter, r *http.Request, user 
 		p.projectFormFailed(w, r, user, project, false, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/projects/"+project.Slug, http.StatusSeeOther)
+	http.Redirect(w, r, adminProjects+project.Slug, http.StatusSeeOther)
 }
 
 // projectFormFailed shows the settings page again with the submitted project.
@@ -397,7 +397,7 @@ func (p *Portal) deleteProjectForm(w http.ResponseWriter, r *http.Request, user 
 		p.projectActionFailed(w, r, user, err, "")
 		return
 	}
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath, http.StatusSeeOther)
 }
 
 func (p *Portal) deleteReportForm(w http.ResponseWriter, r *http.Request, user model.User) {

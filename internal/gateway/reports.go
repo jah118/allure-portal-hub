@@ -11,6 +11,8 @@ import (
 	"allure-portal-hub/internal/model"
 )
 
+const msgNotFound = "not found"
+
 // newProxy forwards public report reads to Storage without browser credentials and without letting
 // Storage set cookies or CORS grants on the report origin.
 func newProxy(target *url.URL) *httputil.ReverseProxy {
@@ -40,7 +42,7 @@ func (g *Gateway) home(w http.ResponseWriter, r *http.Request) {
 
 func (g *Gateway) asset(w http.ResponseWriter, r *http.Request) {
 	if !validPath(r.PathValue("path")) {
-		httpjson.Error(w, http.StatusNotFound, "not found")
+		httpjson.Error(w, http.StatusNotFound, msgNotFound)
 		return
 	}
 	g.proxy.ServeHTTP(w, r)
@@ -50,7 +52,7 @@ func (g *Gateway) asset(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !model.ValidID(id) {
-		httpjson.Error(w, http.StatusNotFound, "not found")
+		httpjson.Error(w, http.StatusNotFound, msgNotFound)
 		return
 	}
 	run, err := g.store.Run(r.Context(), id)
@@ -59,7 +61,7 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/"+id+"/") && !validPath(strings.TrimSuffix(r.PathValue("path"), "/")) {
-		httpjson.Error(w, http.StatusNotFound, "not found")
+		httpjson.Error(w, http.StatusNotFound, msgNotFound)
 		return
 	}
 	g.proxy.ServeHTTP(w, r)

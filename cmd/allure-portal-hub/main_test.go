@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
 	"flag"
 	"log/slog"
 	"net"
@@ -68,8 +69,22 @@ func TestHealthcheckInProcess(t *testing.T) {
 	if err := healthcheck(); err == nil {
 		t.Fatal("invalid LISTEN was accepted")
 	}
-	server.Close()
-	t.Setenv("LISTEN", "127.0.0.1:"+port)
+	// A listener that drops every connection keeps its port reserved for the transport-failure case.
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dead.Close()
+	go func() {
+		for {
+			conn, err := dead.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	t.Setenv("LISTEN", dead.Addr().String())
 	if err := healthcheck(); err == nil {
 		t.Fatal("unreachable portal reported healthy")
 	}
@@ -113,6 +128,9 @@ func TestRunStopsWhenAListenerFails(t *testing.T) {
 	} {
 		t.Setenv(key, value)
 	}
+	// run replaces the default logger.
+	logger := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(logger) })
 	done := make(chan error, 1)
 	go func() { done <- run() }()
 	select {
@@ -120,8 +138,10 @@ func TestRunStopsWhenAListenerFails(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("run did not stop after a listener failed")
 	}
-	if err == nil {
-		t.Fatal("run hid the listener failure")
+	// Only the occupied report address fails with a listen error; a Storage or database failure would not.
+	var listenErr *net.OpError
+	if !errors.As(err, &listenErr) || listenErr.Op != "listen" || listenErr.Addr.String() != busy.Addr().String() {
+		t.Fatalf("run did not stop on the report listener: %v", err)
 	}
 	if _, statErr := os.Stat(stale); !os.IsNotExist(statErr) {
 		t.Fatalf("stale upload spool survived startup: %v", statErr)

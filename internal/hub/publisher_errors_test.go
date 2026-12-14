@@ -36,26 +36,26 @@ func TestPublisherRequestErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	const badJSON = "invalid or oversized JSON body"
 	for _, tc := range []struct {
 		name, method, path, token, body string
 		status                          int
+		reason                          string
 	}{
-		{"history without repo for shared token", "GET", "/api/history", shared, "", 400},
-		{"history with invalid branch", "GET", "/api/history?branch=%20bad", token, "", 400},
-		{"report with invalid id", "PUT", "/api/reports/not!valid", token, `{}`, 404},
-		{"create with malformed body", "POST", "/api/reports", token, `{`, 400},
-		{"update with malformed body", "PUT", "/api/reports/draft", token, `{`, 400},
-		{"metadata with malformed body", "POST", "/api/reports/draft/metadata", token, `{`, 400},
-		{"metadata with invalid URL", "POST", "/api/reports/draft/metadata", token, `{"buildUrl":"javascript:alert(1)"}`, 400},
-		{"metadata on deleted report", "POST", "/api/reports/gone/metadata", token, `{}`, 409},
-		{"complete deleted report", "POST", "/api/reports/gone/complete", token, `{"historyPoint":{}}`, 409},
-		{"complete with malformed body", "POST", "/api/reports/draft/complete", token, `{`, 400},
-		{"complete without history point", "POST", "/api/reports/draft/complete", token, `{}`, 400},
+		{"history without repo for shared token", "GET", "/api/history", shared, "", 400, "repo is required"},
+		{"history with invalid branch", "GET", "/api/history?branch=%20bad", token, "", 400, "invalid branch"},
+		{"report with invalid id", "PUT", "/api/reports/not!valid", token, `{}`, 404, "unsupported publishing endpoint"},
+		{"create with malformed body", "POST", "/api/reports", token, `{`, 400, badJSON},
+		{"update with malformed body", "PUT", "/api/reports/draft", token, `{`, 400, badJSON},
+		{"metadata with malformed body", "POST", "/api/reports/draft/metadata", token, `{`, 400, badJSON},
+		{"metadata with invalid URL", "POST", "/api/reports/draft/metadata", token, `{"buildUrl":"javascript:alert(1)"}`, 400, "invalid CI metadata"},
+		{"metadata on deleted report", "POST", "/api/reports/gone/metadata", token, `{}`, 409, "report is immutable"},
+		{"complete deleted report", "POST", "/api/reports/gone/complete", token, `{"historyPoint":{}}`, 409, "report is immutable"},
+		{"complete with malformed body", "POST", "/api/reports/draft/complete", token, `{`, 400, badJSON},
+		{"complete without history point", "POST", "/api/reports/draft/complete", token, `{}`, 400, "historyPoint is required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if w := request(h.Reports(), tc.method, tc.path, tc.token, []byte(tc.body)); w.Code != tc.status {
-				t.Fatalf("got %d %s, want %d", w.Code, w.Body, tc.status)
-			}
+			rejected(t, tc.name, request(h.Reports(), tc.method, tc.path, tc.token, []byte(tc.body)), tc.status, tc.reason)
 		})
 	}
 
@@ -70,9 +70,7 @@ func TestPublisherRequestErrors(t *testing.T) {
 		{"delete draft during outage", "POST", "/api/report/draft/delete", token, `{}`},
 		{"shared token creating a project during outage", "POST", "/api/reports", shared, `{"repo":"brand-new","branch":"main"}`},
 	} {
-		if w := request(h.Reports(), tc.method, tc.path, tc.token, []byte(tc.body)); w.Code < 500 {
-			t.Fatalf("%s: got %d %s, want a server error", tc.name, w.Code, w.Body)
-		}
+		rejected(t, tc.name, request(h.Reports(), tc.method, tc.path, tc.token, []byte(tc.body)), 502, "report storage unavailable")
 	}
 	setOutage(f, false)
 	if _, err := h.Store.Project(ctx, "brand-new"); err == nil {
