@@ -633,7 +633,7 @@ async function woodpeckerGitlabPlatform() {
   const wp = (path, method, body) =>
     request(`${server}/api${path}`, { method, token, scheme: "Bearer", body });
 
-  const project = await gitlabProject(gl);
+  const project = await gitlabProject(gl, "wp-group");
   const activated = await wp(`/repos?forge_remote_id=${project.id}`, "POST");
   const slug = "woodpecker-gitlab";
   const secret = (secretName, value) =>
@@ -675,7 +675,7 @@ async function woodpeckerGitlabPlatform() {
   console.log(`${name}: waiting for pipelines…`);
   await checkReports(name, slug, {
     prNumber: mr.iid,
-    prUrl: `http://gitlab/group/sub/app/-/merge_requests/${mr.iid}`,
+    prUrl: `${project.web_url}/-/merge_requests/${mr.iid}`,
     buildUrlPattern: new RegExp(`^http://woodpecker:8000/repos/${activated.id}/pipeline/\\d+$`),
   });
   const pipeline = await waitFor(`${name} pull request pipeline`, async () => {
@@ -784,9 +784,14 @@ async function startGitlab(name) {
   return { local, gl };
 }
 
-// A subgroup project: the case the publisher used to reject.
-async function gitlabProject(gl) {
-  const group = await gl("/groups", "POST", { name: "group", path: "group", visibility: "public" });
+// A subgroup project: the case the publisher used to reject. Each platform names its own top-level
+// group, because a full run starts them on the same GitLab.
+async function gitlabProject(gl, groupPath) {
+  const group = await gl("/groups", "POST", {
+    name: groupPath,
+    path: groupPath,
+    visibility: "public",
+  });
   const sub = await gl("/groups", "POST", {
     name: "sub",
     path: "sub",
@@ -813,7 +818,7 @@ async function gitlabPlatform() {
   composeEnv.GITLAB_RUNNER_TOKEN = runner.token;
   await up("gitlab-runner");
 
-  const project = await gitlabProject(gl);
+  const project = await gitlabProject(gl, "group");
   const slug = "gitlab";
   const variable = (key, value) =>
     gl(`/projects/${project.id}/variables`, "POST", { key, value, masked: false });
