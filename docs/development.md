@@ -70,7 +70,7 @@ It publishes **committed HEAD**, so commit changes you want to test first.
 node test/platforms/run.mjs forgejo
 ```
 
-Choose `forgejo`, `gitea`, `woodpecker`, `gitlab`, or `local`; omit names to run all.
+Choose `forgejo`, `gitea`, `woodpecker` (Forgejo forge), `woodpecker-gitlab`, `gitlab`, or `local`; omit names to run all.
 Run only one instance: it uses fixed `allure-platforms` services and ports and removes them afterward.
 GitLab needs about 6 GB of memory and several minutes to start. `--keep` leaves the stack for inspection.
 
