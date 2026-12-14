@@ -1,14 +1,21 @@
 package main
 
 import (
+	"encoding/base64"
 	"flag"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"allure-portal-hub/internal/config"
 )
 
 func TestHealthcheckUsesListen(t *testing.T) {
@@ -40,5 +47,97 @@ func TestHealthcheckUsesListen(t *testing.T) {
 				t.Fatalf("status=%d calls=%d error=%v output=%s", status, calls.Load(), err, out)
 			}
 		})
+	}
+}
+
+func TestHealthcheckInProcess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+
+	// A wildcard listener is probed on loopback.
+	t.Setenv("LISTEN", "0.0.0.0:"+port)
+	if err := healthcheck(); err != nil {
+		t.Fatalf("healthy portal: %v", err)
+	}
+	t.Setenv("LISTEN", "not-an-address")
+	if err := healthcheck(); err == nil {
+		t.Fatal("invalid LISTEN was accepted")
+	}
+	server.Close()
+	t.Setenv("LISTEN", "127.0.0.1:"+port)
+	if err := healthcheck(); err == nil {
+		t.Fatal("unreachable portal reported healthy")
+	}
+}
+
+func TestRunRejectsInvalidConfig(t *testing.T) {
+	t.Setenv("LOG_FORMAT", "xml")
+	if err := run(); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
+		t.Fatalf("run accepted an invalid config: %v", err)
+	}
+}
+
+// TestRunStopsWhenAListenerFails starts the whole service and checks it shuts down cleanly when one origin cannot listen.
+func TestRunStopsWhenAListenerFails(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/token" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"url":"http://reports.test"}`))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"ars1.` + payload + `.signature"}`))
+	}))
+	defer storage.Close()
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "upload-stale")
+	if err = os.WriteFile(stale, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{
+		"DATA_DIR": dir, "LISTEN": "127.0.0.1:0", "REPORT_LISTEN": busy.Addr().String(),
+		"BASE_URL": "http://portal.test", "REPORT_BASE_URL": "http://reports.test",
+		"STORAGE_URL": storage.URL, "STORAGE_BOOTSTRAP_TOKEN": strings.Repeat("b", 32),
+		"ADMIN_PASSWORD": "correct horse battery staple", "LOG_FORMAT": "text", "LOG_LEVEL": "error",
+	} {
+		t.Setenv(key, value)
+	}
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	select {
+	case err = <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("run did not stop after a listener failed")
+	}
+	if err == nil {
+		t.Fatal("run hid the listener failure")
+	}
+	if _, statErr := os.Stat(stale); !os.IsNotExist(statErr) {
+		t.Fatalf("stale upload spool survived startup: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "portal.sqlite")); statErr != nil {
+		t.Fatalf("database was not created: %v", statErr)
+	}
+}
+
+func TestNewLoggerFormats(t *testing.T) {
+	c := config.Defaults()
+	if _, ok := newLogger(c).Handler().(*slog.JSONHandler); !ok {
+		t.Fatal("default logger is not JSON")
+	}
+	c.LogFormat = "text"
+	if _, ok := newLogger(c).Handler().(*slog.TextHandler); !ok {
+		t.Fatal("text logger is not text")
 	}
 }

@@ -135,3 +135,19 @@ func TestSummaryKeepsPublisherMetadata(t *testing.T) {
 		t.Fatalf("summary replaced publisher metadata: %+v %+v", run.Summary, run.Metadata)
 	}
 }
+
+// TestUpdateProjectAPI covers the JSON settings update: present fields change, absent ones are kept.
+func TestUpdateProjectAPI(t *testing.T) {
+	h, _, u := testHub(t)
+	do := sessionClient(t, h, u)
+	w := do("PUT", "/api/v1/admin/projects/one", "csrf", `{"name":"Renamed"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Renamed"`) || !strings.Contains(w.Body.String(), `"defaultBranch":"main"`) {
+		t.Fatalf("update: %d %s", w.Code, w.Body)
+	}
+	rejected(t, "malformed body", do("PUT", "/api/v1/admin/projects/one", "csrf", `{`), http.StatusBadRequest, "")
+	rejected(t, "invalid branch", do("PUT", "/api/v1/admin/projects/one", "csrf", `{"defaultBranch":" main"}`), http.StatusBadRequest, "main branch")
+	rejected(t, "unknown project", do("PUT", "/api/v1/admin/projects/missing", "csrf", `{"name":"x"}`), http.StatusNotFound, "")
+	rejected(t, "malformed create", do("POST", "/api/v1/admin/projects", "csrf", `{`), http.StatusBadRequest, "")
+	rejected(t, "duplicate create", do("POST", "/api/v1/admin/projects", "csrf", `{"slug":"one","name":"One"}`), http.StatusConflict, "already in use")
+	rejected(t, "delete unknown project", do("DELETE", "/api/v1/admin/projects/missing", "csrf"), http.StatusNotFound, "")
+}
