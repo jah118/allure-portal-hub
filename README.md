@@ -134,6 +134,11 @@ GitHub limits:
   If Allure still names no branch, the composite action uses the Drone adapter.
 - The composite action cannot comment on GitHub. It logs a skip when `comment-token` is set; use the official action.
 
+GitLab limits:
+
+- Merge requests from forks run in the fork without your CI/CD variables, so the `allure` job fails with
+  `ALLURE_TOKEN is required` and nothing is published. Set `ALLURE_SKIP_WITHOUT_TOKEN: "true"` on the job to skip instead.
+
 **The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.
 Set a deployed `REPORT_BASE_URL` before creating tokens; changing it requires replacement tokens.
 

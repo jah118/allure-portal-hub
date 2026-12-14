@@ -703,11 +703,28 @@ async function gitlabPlatform() {
 
   console.log(`${name}: waiting for pipelines…`);
   const web = "http://gitlab/group/sub/app";
-  await checkReports(name, slug, {
+  const report = await checkReports(name, slug, {
     prNumber: mr.iid,
     prUrl: `${web}/-/merge_requests/${mr.iid}`,
     buildUrlPattern: new RegExp(`^${web}/-/pipelines/\\d+$`),
   });
+  const buildStatus = await status(report.metadata.buildUrl);
+  check(
+    name,
+    "build link opens",
+    buildStatus === 200,
+    `${report.metadata.buildUrl} HTTP ${buildStatus}`,
+  );
+  // The portal shows the commit as text, so it must be the commit the linked pipeline ran.
+  const pipeline = await gl(
+    `/projects/${project.id}/pipelines/${report.metadata.buildUrl.split("/").pop()}`,
+  );
+  check(
+    name,
+    "build link shows this commit's pipeline",
+    pipeline.sha === report.metadata.commitSha,
+    `pipeline commit ${pipeline.sha}`,
+  );
   const reportNotes = async () =>
     (await gl(`/projects/${project.id}/merge_requests/${mr.iid}/notes?per_page=100`)).filter((n) =>
       n.body.startsWith("<!-- allure-gitlab-summary"),
@@ -730,6 +747,62 @@ async function gitlabPlatform() {
     "rerun updates the same note",
     after.length === 1 && after[0].id === first[0].id,
     `${after.length} note(s)`,
+  );
+
+  // A fork's merge request pipeline runs in the fork, without the parent's CI/CD variables.
+  const forker = await gl("/users", "POST", {
+    username: "forker",
+    name: "Forker",
+    email: "forker@example.test",
+    password,
+    skip_confirmation: true,
+  });
+  const { token: forkerToken } = await gl(`/users/${forker.id}/impersonation_tokens`, "POST", {
+    name: "fork",
+    scopes: ["api"],
+    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
+  });
+  const fgl = (path, method = "GET", body) =>
+    request(`${local}/api/v4${path}`, { method, headers: { "PRIVATE-TOKEN": forkerToken }, body });
+  const fork = await fgl(`/projects/${project.id}/fork`, "POST", {});
+  await waitFor(
+    `${name} fork`,
+    async () => (await fgl(`/projects/${fork.id}`)).import_status === "finished",
+  );
+  await fgl(`/projects/${fork.id}/repository/commits`, "POST", {
+    branch: "fork-change",
+    start_branch: "main",
+    commit_message: "Fork change",
+    actions: [{ action: "create", file_path: "fork.txt", content: "fork" }],
+  });
+  const forkMr = await fgl(`/projects/${fork.id}/merge_requests`, "POST", {
+    source_branch: "fork-change",
+    target_branch: "main",
+    target_project_id: project.id,
+    title: "Fork platform test",
+  });
+  const forkJob = await waitFor(`${name} fork merge request pipeline`, async () => {
+    const [p] = await fgl(`/projects/${fork.id}/pipelines?source=merge_request_event`);
+    if (!p || !["success", "failed"].includes(p.status)) return undefined;
+    return (await fgl(`/projects/${fork.id}/pipelines/${p.id}/jobs`)).find(
+      (j) => j.name === "allure",
+    );
+  });
+  const trace = await fgl(`/projects/${fork.id}/jobs/${forkJob.id}/trace`);
+  check(
+    name,
+    "fork merge request job stops without the parent's token",
+    forkJob.status === "failed" && trace.includes("ALLURE_TOKEN is required"),
+    `job ${forkJob.status}`,
+  );
+  const forkRuns = (await projectRuns(slug)).filter(
+    (r) => r.metadata?.prNumber === String(forkMr.iid),
+  );
+  check(
+    name,
+    "fork merge request publishes nothing",
+    forkRuns.length === 0,
+    `${forkRuns.length} run(s)`,
   );
 }
 
