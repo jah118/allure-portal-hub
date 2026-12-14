@@ -26,7 +26,7 @@ LABEL org.opencontainers.image.title="Allure Portal Hub CI publisher" \
       org.opencontainers.image.documentation="https://github.com/jah118/allure-portal-hub/blob/main/docs/publishing.md" \
       org.opencontainers.image.base.name="docker.io/library/${BASE_IMAGE}"
 
-# libstdc++ is node's only runtime dependency; tini forwards CI cancellation signals to node.
+# libstdc++ is node's only runtime dependency; tini forwards CI cancellation to node and the Allure CLI it spawns.
 RUN apk add --no-cache libstdc++ tini
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=deps /opt/allure-portal-hub/node_modules /opt/allure-portal-hub/node_modules
@@ -42,4 +42,4 @@ USER 10001:10001
 # A one-shot CI job, not a service: there is nothing to probe while it runs.
 HEALTHCHECK NONE
 
-ENTRYPOINT ["/sbin/tini", "--", "node", "/opt/allure-portal-hub/ci/publish.mjs"]
+ENTRYPOINT ["/sbin/tini", "-g", "--", "node", "/opt/allure-portal-hub/ci/publish.mjs"]
