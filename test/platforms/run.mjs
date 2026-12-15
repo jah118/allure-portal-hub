@@ -1,7 +1,7 @@
 // Runs the documented example pipelines on real local forges and CI runners, then checks what
 // reached the hub and the forge. Publishes the committed HEAD, so commit changes under test first.
 //
-//   node test/platforms/run.mjs [forgejo] [gitea] [woodpecker] [gitlab] [local] [--keep]
+//   node test/platforms/run.mjs [forgejo] [gitea] [woodpecker] [woodpecker-gitlab] [gitlab] [local] [--keep]
 //
 // With no platform names it runs them all; local publishes with docs/examples/local-publish.sh. GitLab needs about 6 GB of memory and several minutes to
 // start. --keep leaves the stack up for inspection; otherwise everything is removed at the end.
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
-const ALL = ["forgejo", "gitea", "woodpecker", "gitlab", "local"];
+const ALL = ["forgejo", "gitea", "woodpecker", "woodpecker-gitlab", "gitlab", "local"];
 const selected = args.filter((a) => a !== "--keep");
 const platforms = selected.length ? selected : ALL;
 for (const name of platforms) if (!ALL.includes(name)) throw new Error(`Unknown platform: ${name}`);
@@ -445,13 +445,14 @@ const field = (html, name) =>
   new RegExp(`name="${name}"[^>]*value="([^"]*)"`).exec(html)?.[1] ??
   new RegExp(`value="([^"]*)"[^>]*name="${name}"`).exec(html)?.[1];
 
+const form = (values) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams(values),
+});
+
 async function woodpeckerToken(local, internalWoodpecker) {
   const b = browser();
-  const form = (values) => ({
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(values),
-  });
   const loginPage = await (await b.send(`${local}/user/login`)).text();
   await b.follow(
     `${local}/user/login`,
@@ -473,6 +474,35 @@ async function woodpeckerToken(local, internalWoodpecker) {
       }),
     ));
   }
+  return woodpeckerApiToken(b, internalWoodpecker, url);
+}
+
+// The same login through GitLab: Rails forms carry authenticity_token, and the consent page posts
+// back the OAuth request's own fields.
+async function gitlabWoodpeckerToken(local, internalWoodpecker) {
+  const b = browser();
+  const signIn = await (await b.send(`${local}/users/sign_in`)).text();
+  await b.follow(
+    `${local}/users/sign_in`,
+    form({
+      authenticity_token: field(signIn, "authenticity_token"),
+      "user[login]": "root",
+      "user[password]": password,
+    }),
+  );
+  let { res, url } = await b.follow(`${internalWoodpecker}/authorize`);
+  if (url.pathname === "/oauth/authorize") {
+    const consent = await res.text();
+    const names = ["authenticity_token", "client_id", "redirect_uri", "state", "response_type"];
+    const optional = ["scope", "nonce", "code_challenge", "code_challenge_method"];
+    const values = Object.fromEntries(names.map((n) => [n, field(consent, n)]));
+    for (const n of optional) if (field(consent, n) !== undefined) values[n] = field(consent, n);
+    ({ res, url } = await b.follow(`${local}/oauth/authorize`, form(values)));
+  }
+  return woodpeckerApiToken(b, internalWoodpecker, url);
+}
+
+async function woodpeckerApiToken(b, internalWoodpecker, url) {
   const web = await (await b.send(`${internalWoodpecker}/web-config.js`)).text();
   const csrf = /WOODPECKER_CSRF\s*=\s*"([^"]+)"/.exec(web)?.[1];
   const tokenRes = await b.send(`${internalWoodpecker}/api/user/token`, {
@@ -501,11 +531,19 @@ async function woodpeckerPlatform() {
       confidential_client: true,
     },
   });
-  composeEnv.WOODPECKER_CLIENT = app.client_id;
-  composeEnv.WOODPECKER_SECRET = app.client_secret;
+  // Explicit, because woodpecker-gitlab may have switched the shared server to GitLab earlier.
+  Object.assign(composeEnv, {
+    WOODPECKER_FORGEJO: "true",
+    WOODPECKER_GITLAB: "false",
+    WOODPECKER_FORGE_URL: internal,
+    WOODPECKER_ADMIN: "ci-bot",
+    WOODPECKER_CLIENT: app.client_id,
+    WOODPECKER_SECRET: app.client_secret,
+  });
   await up("woodpecker");
   await waitFor(`${name} server`, async () => (await fetch(`${server}/healthz`)).ok, 120_000);
-  await up("woodpecker-agent");
+  // A recreated server has a new database, so the agent must re-register rather than keep its old ID.
+  await up("--force-recreate", "woodpecker-agent");
   const token = await woodpeckerToken(local, "http://woodpecker:8000");
   const wp = (path, method, body) =>
     request(`${server}/api${path}`, { method, token, scheme: "Bearer", body });
@@ -565,6 +603,112 @@ async function woodpeckerPlatform() {
   );
 }
 
+// Issue #13: the Woodpecker example on a GitLab forge. Comments are not supported there, so the
+// publisher must log a skip without failing the pipeline.
+async function woodpeckerGitlabPlatform() {
+  const name = "woodpecker-gitlab";
+  const server = toLocal("http://woodpecker:8000");
+  const { local, gl } = await startGitlab(name);
+  // Woodpecker's webhook targets a private address, which GitLab refuses by default.
+  await gl("/application/settings", "PUT", {
+    allow_local_requests_from_web_hooks_and_services: true,
+  });
+  const app = await gl("/applications", "POST", {
+    name: "woodpecker",
+    redirect_uri: "http://woodpecker:8000/authorize",
+    scopes: "api",
+    confidential: true,
+  });
+  Object.assign(composeEnv, {
+    WOODPECKER_FORGEJO: "false",
+    WOODPECKER_GITLAB: "true",
+    WOODPECKER_FORGE_URL: "http://gitlab",
+    WOODPECKER_ADMIN: "root",
+    WOODPECKER_CLIENT: app.application_id,
+    WOODPECKER_SECRET: app.secret,
+  });
+  await up("woodpecker");
+  await waitFor(`${name} server`, async () => (await fetch(`${server}/healthz`)).ok, 120_000);
+  // A recreated server has a new database, so the agent must re-register rather than keep its old ID.
+  await up("--force-recreate", "woodpecker-agent");
+  const token = await gitlabWoodpeckerToken(local, "http://woodpecker:8000");
+  const wp = (path, method, body) =>
+    request(`${server}/api${path}`, { method, token, scheme: "Bearer", body });
+
+  const project = await gitlabProject(gl, "wp-group");
+  const activated = await wp(`/repos?forge_remote_id=${project.id}`, "POST");
+  const slug = "woodpecker-gitlab";
+  const secret = (secretName, value) =>
+    wp(`/repos/${activated.id}/secrets`, "POST", {
+      name: secretName,
+      value,
+      events: ["push", "pull_request"],
+    });
+  await secret("allure_token", await projectToken(slug));
+  // Set so the publisher reaches its comment step, which must skip on GitLab.
+  await secret("allure_comment_token", "unused");
+
+  let flow = await example("woodpecker.yaml");
+  flow = replaceOnce(
+    flow,
+    /image: ghcr\.io\/jah118\/allure-portal-hub-ci:v[\d.]+/,
+    `image: ${publisherImage}`,
+  );
+  flow = replaceOnce(
+    flow,
+    /    commands:\n      - npm ci\n[\s\S]*?      - npx playwright test\n/,
+    `    commands:\n      - printenv CI_FORGE_TYPE\n      - ${WRITE_RESULT}\n`,
+  );
+  const commit = (path, content, branch, startBranch) =>
+    gl(`/projects/${project.id}/repository/commits`, "POST", {
+      branch,
+      ...(startBranch ? { start_branch: startBranch } : {}),
+      commit_message: `Add ${path}`,
+      actions: [{ action: "create", file_path: path, content }],
+    });
+  await commit(".woodpecker.yaml", flow, "main");
+  await commit("change.txt", "first", "feature/pr", "main");
+  const mr = await gl(`/projects/${project.id}/merge_requests`, "POST", {
+    source_branch: "feature/pr",
+    target_branch: "main",
+    title: "Woodpecker on GitLab",
+  });
+
+  console.log(`${name}: waiting for pipelines…`);
+  await checkReports(name, slug, {
+    prNumber: mr.iid,
+    prUrl: `${project.web_url}/-/merge_requests/${mr.iid}`,
+    buildUrlPattern: new RegExp(`^http://woodpecker:8000/repos/${activated.id}/pipeline/\\d+$`),
+  });
+  const pipeline = await waitFor(`${name} pull request pipeline`, async () => {
+    const list = await wp(`/repos/${activated.id}/pipelines`);
+    const pr = list.find((p) => p.event === "pull_request");
+    return pr && !["pending", "running"].includes(pr.status) ? pr : undefined;
+  });
+  const steps = (await wp(`/repos/${activated.id}/pipelines/${pipeline.number}`)).workflows.flatMap(
+    (w) => w.children ?? [],
+  );
+  const log = async (stepName) => {
+    const step = steps.find((x) => x.name === stepName);
+    const lines = await wp(`/repos/${activated.id}/logs/${pipeline.number}/${step.id}`);
+    return lines.map((l) => Buffer.from(l.data ?? "", "base64").toString("utf8")).join("\n");
+  };
+  const forgeType = (await log("tests")).split("\n").map((l) => l.trim());
+  check(
+    name,
+    "CI_FORGE_TYPE is gitlab",
+    forgeType.includes("gitlab"),
+    forgeType.join(" | ").slice(0, 120),
+  );
+  const publisherLog = await log("allure");
+  check(
+    name,
+    "comment step logs a skip",
+    publisherLog.includes("PR comment skipped: not supported on gitlab"),
+  );
+  check(name, "pipeline does not fail", pipeline.status === "success", pipeline.status);
+}
+
 // ---- Local machine ------------------------------------------------------------------------------
 
 // Runs the documented local-publish.sh from a throwaway checkout. It runs in a container because
@@ -621,10 +765,10 @@ async function localPlatform() {
 
 // ---- GitLab -------------------------------------------------------------------------------------
 
-async function gitlabPlatform() {
-  const name = "gitlab";
+// Starts GitLab and returns an API client with a root token.
+async function startGitlab(name) {
   const local = toLocal("http://gitlab");
-  console.log(`\n${name}: starting, which takes several minutes…`);
+  console.log(`\n${name}: starting GitLab, which takes several minutes…`);
   await up("gitlab");
   await waitFor("GitLab", async () => (await fetch(`${local}/-/readiness`)).ok, 15 * 60_000);
   const pat = randomUUID().replaceAll("-", "");
@@ -639,23 +783,24 @@ async function gitlabPlatform() {
   const headers = { "PRIVATE-TOKEN": token };
   const gl = (path, method = "GET", body) =>
     request(`${local}/api/v4${path}`, { method, headers, body });
+  return { local, gl };
+}
 
-  const runner = await gl("/user/runners", "POST", {
-    runner_type: "instance_type",
-    run_untagged: true,
+// A subgroup project: the case the publisher used to reject. Each platform names its own top-level
+// group, because a full run starts them on the same GitLab.
+async function gitlabProject(gl, groupPath) {
+  const group = await gl("/groups", "POST", {
+    name: groupPath,
+    path: groupPath,
+    visibility: "public",
   });
-  composeEnv.GITLAB_RUNNER_TOKEN = runner.token;
-  await up("gitlab-runner");
-
-  // A subgroup is the case the publisher used to reject.
-  const group = await gl("/groups", "POST", { name: "group", path: "group", visibility: "public" });
   const sub = await gl("/groups", "POST", {
     name: "sub",
     path: "sub",
     parent_id: group.id,
     visibility: "public",
   });
-  const project = await gl("/projects", "POST", {
+  return gl("/projects", "POST", {
     name: "app",
     path: "app",
     namespace_id: sub.id,
@@ -663,6 +808,19 @@ async function gitlabPlatform() {
     initialize_with_readme: true,
     default_branch: "main",
   });
+}
+
+async function gitlabPlatform() {
+  const name = "gitlab";
+  const { local, gl } = await startGitlab(name);
+  const runner = await gl("/user/runners", "POST", {
+    runner_type: "instance_type",
+    run_untagged: true,
+  });
+  composeEnv.GITLAB_RUNNER_TOKEN = runner.token;
+  await up("gitlab-runner");
+
+  const project = await gitlabProject(gl, "group");
   const slug = "gitlab";
   const variable = (key, value) =>
     gl(`/projects/${project.id}/variables`, "POST", { key, value, masked: false });
@@ -836,6 +994,7 @@ const RUNNERS = {
       ],
     }),
   woodpecker: woodpeckerPlatform,
+  "woodpecker-gitlab": woodpeckerGitlabPlatform,
   gitlab: gitlabPlatform,
   local: localPlatform,
 };
@@ -846,6 +1005,7 @@ async function diagnose(platform) {
     forgejo: ["forgejo-runner"],
     gitea: ["gitea-runner"],
     woodpecker: ["woodpecker", "woodpecker-agent"],
+    "woodpecker-gitlab": ["woodpecker", "woodpecker-agent"],
     gitlab: ["gitlab-runner"],
     local: ["portal"],
   }[platform];

@@ -70,23 +70,26 @@ services:
         target: /runner.yaml
     volumes: *socket
 
+  # Forgejo by default; run.mjs switches the woodpecker-gitlab platform to GitLab.
   woodpecker:
-    profiles: [woodpecker]
+    profiles: [woodpecker, woodpecker-gitlab]
     image: woodpeckerci/woodpecker-server:v3
     environment:
       WOODPECKER_HOST: http://woodpecker:8000
       WOODPECKER_OPEN: "true"
-      WOODPECKER_ADMIN: ci-bot
+      WOODPECKER_ADMIN: ${WOODPECKER_ADMIN:-ci-bot}
       WOODPECKER_AGENT_SECRET: ${AGENT_SECRET:-}
-      WOODPECKER_FORGEJO: "true"
-      WOODPECKER_FORGEJO_URL: http://forgejo:3000
-      WOODPECKER_FORGEJO_CLIENT: ${WOODPECKER_CLIENT:-}
-      WOODPECKER_FORGEJO_SECRET: ${WOODPECKER_SECRET:-}
+      WOODPECKER_FORGEJO: ${WOODPECKER_FORGEJO:-true}
+      WOODPECKER_GITLAB: ${WOODPECKER_GITLAB:-false}
+      # Generic names: Woodpecker reads forge-specific URLs in a fixed order, so GITLAB_URL would win.
+      WOODPECKER_FORGE_URL: ${WOODPECKER_FORGE_URL:-http://forgejo:3000}
+      WOODPECKER_FORGE_CLIENT: ${WOODPECKER_CLIENT:-}
+      WOODPECKER_FORGE_SECRET: ${WOODPECKER_SECRET:-}
     ports:
       - "127.0.0.1:13002:8000"
 
   woodpecker-agent:
-    profiles: [woodpecker]
+    profiles: [woodpecker, woodpecker-gitlab]
     image: woodpeckerci/woodpecker-agent:v3
     environment:
       WOODPECKER_SERVER: woodpecker:9000
@@ -95,11 +98,13 @@ services:
     volumes: *socket
 
   gitlab:
-    profiles: [gitlab]
+    profiles: [gitlab, woodpecker-gitlab]
     image: gitlab/gitlab-ce:19.4.5-ce.0
     hostname: gitlab
     shm_size: 256m
     environment:
+      # Woodpecker signs in through GitLab's login form.
+      GITLAB_ROOT_PASSWORD: ${ADMIN_PASSWORD:-}
       # Trimmed to fit a laptop; none of these services are under test.
       GITLAB_OMNIBUS_CONFIG: |
         external_url 'http://gitlab'
