@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Keep the node tag on the same Alpine release as BASE_IMAGE, so the copied binary finds matching libraries.
-ARG NODE_IMAGE=node:24-alpine3.24
+ARG NODE_IMAGE=node:24-alpine3.25
 # The runtime base, in one place so the base.name label matches FROM.
-ARG BASE_IMAGE=alpine:3.24
+ARG BASE_IMAGE=alpine:3.25
 ARG BUILDPLATFORM
 
 # The dependencies are plain JavaScript, so install them once on the build platform, without emulation.
