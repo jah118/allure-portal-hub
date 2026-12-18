@@ -12,10 +12,24 @@ git tag -a "$VERSION"   # opens an editor for the release highlights
 git push origin "$VERSION"
 ```
 
-The annotated tag message becomes the **Highlights** section of the release notes, above the generated change list.
-Summarize the major user-facing changes and what an upgrade needs (new settings, migrations, breaking changes),
-or say that no action is needed. Also name any fixed vulnerability by its advisory or CVE id.
-Stable tags must have a message; release candidates may skip it. Signed tags (`git tag -s`) work too.
+The release notes follow the layout of projects such as docker/compose and cli/cli:
+
+1. **Highlights:** the annotated tag message.
+2. **What's Changed:** merged pull requests grouped by their Conventional Commit title: breaking changes (`!`),
+   features, fixes, documentation, internal, and dependencies.
+3. New contributors, the container images with digests, and the full changelog link.
+
+Write the tag message for users: summarize the major changes, then what an upgrade needs (new settings,
+migrations, breaking changes) or that no action is needed, and name any fixed vulnerability by its advisory or
+CVE id. Git drops lines that start with `#`, so use plain paragraphs or `**Upgrade notes:**`-style labels, not
+Markdown headings. Stable tags must have a message; release candidates may skip it. Signed tags (`git tag -s`)
+work too.
+
+```text
+Run the portal against an external Storage, such as the Cloudflare Worker.
+
+**Upgrade notes:** no action needed.
+```
 
 Replace `vX.Y.Z-rc.1` with an actual version: `vMAJOR.MINOR.PATCH-rc.N` for a release candidate
 or `vMAJOR.MINOR.PATCH` for stable. Stable versions must be newer than the previous stable tag.

@@ -141,6 +141,9 @@ jobs:
       contents: write
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -155,17 +158,17 @@ jobs:
           HIGHLIGHTS: ${{ needs.validate.outputs.highlights }}
           TAG: ${{ github.ref_name }}
         run: |
-          notes=
-          if [ -n "${HIGHLIGHTS//[[:space:]]/}" ]; then notes="## Highlights"$'\n\n'"$HIGHLIGHTS"$'\n\n'; fi
-          notes+="## Container images (linux/amd64, linux/arm64)"$'\n'
+          images="## Container images (linux/amd64, linux/arm64)"$'\n'
           for name in allure-portal-hub allure-portal-hub-ci; do
             image="$REGISTRY/$name"
             digest=$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
             if [ "$PRERELEASE" = false ]; then
               docker buildx imagetools create -t "$image:latest" "$image@$digest"
             fi
-            notes+=$'\n'"\`\`\`sh"$'\n'"docker pull $image:$TAG"$'\n'"# $image@$digest"$'\n'"\`\`\`"$'\n'
+            images+=$'\n'"\`\`\`sh"$'\n'"docker pull $image:$TAG"$'\n'"# $image@$digest"$'\n'"\`\`\`"$'\n'
           done
-          flags=(--verify-tag --title "$TAG" --generate-notes --notes "$notes")
+          generated=$(gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body)
+          GENERATED="$generated" IMAGES="$images" node .github/scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          flags=(--verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
           gh release create "$TAG" "${flags[@]}"
