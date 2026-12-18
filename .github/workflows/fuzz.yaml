@@ -1,0 +1,65 @@
+name: Fuzz
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Time per fuzz target (e.g. 30s or 5m)
+        type: string
+        default: 5m
+  # CI runs a short pass on every change.
+  workflow_call:
+    inputs:
+      fuzztime:
+        type: string
+        default: 30s
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+        with:
+          go-version-file: go.mod
+      - name: Locate the fuzz corpus
+        id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      # Start from the inputs earlier runs found interesting instead of only the seeds.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-
+      - name: Run Go fuzz tests
+        id: fuzz
+        run: |
+          [[ "$FUZZTIME" =~ ^[1-9][0-9]*[sm]$ ]] || { echo "Use a duration such as 30s or 5m" >&2; exit 1; }
+          make fuzz FUZZTIME="$FUZZTIME"
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '5m' }}
+      - name: Collect new failures without committed regression seeds
+        if: failure() && steps.fuzz.outcome == 'failure'
+        run: |
+          mkdir -p "$RUNNER_TEMP/fuzz-inputs"
+          git ls-files --others --exclude-standard -z -- '*/testdata/fuzz/*' |
+            xargs -0 -r cp --parents -t "$RUNNER_TEMP/fuzz-inputs" --
+      - name: Upload failing fuzz inputs
+        if: failure() && steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-inputs
+          path: ${{ runner.temp }}/fuzz-inputs/
+          retention-days: 7
+          if-no-files-found: ignore
+      # Only main can populate the shared corpus.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
