@@ -52,3 +52,29 @@ func TestValidateBranchURLTemplate(t *testing.T) {
 		}
 	}
 }
+
+// FuzzBranchURL checks that no branch name can move the rendered link to another origin or scheme.
+func FuzzBranchURL(f *testing.F) {
+	f.Add("https://github.com/team/repo.git/", "", "feature/ui+smoke&fix=1")
+	f.Add("https://gitlab.com/group/repo", "", "a/../../b")
+	f.Add("", "https://git.example/repo/tree/{branch}", "feature/with space#percent%unicode-ø")
+	f.Add("", "https://git.example/repo/browse?at=refs%2Fheads%2F{branch}&view=source", "x&y=z#f")
+	f.Add("", "https://git.example/{branch}", "//evil.example/@x?y")
+	f.Fuzz(func(t *testing.T, repository, template, branch string) {
+		got := Project{RepositoryURL: repository, BranchURLTemplate: template}.BranchURL(branch)
+		if got == "" {
+			return
+		}
+		base, err := url.Parse(template)
+		if template == "" {
+			base, err = url.Parse(repository)
+		}
+		if err != nil {
+			t.Fatalf("rendered %q from an unparsable base", got)
+		}
+		u, err := url.Parse(got)
+		if err != nil || ValidateURL(got) != nil || u.Scheme != base.Scheme || u.Host != base.Host {
+			t.Fatalf("branch %q turned %q into %q", branch, base, got)
+		}
+	})
+}
