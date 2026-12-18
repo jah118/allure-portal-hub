@@ -7,7 +7,6 @@
 [![Coverage](https://img.shields.io/endpoint?url=https://jah118.github.io/allure-portal-hub/coverage.json)](https://jah118.github.io/allure-portal-hub/)
 [![Allure report](https://img.shields.io/badge/Allure-report-orange)](https://jah118.github.io/allure-portal-hub/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jah118/allure-portal-hub/badge)](https://scorecard.dev/viewer/?uri=github.com/jah118/allure-portal-hub)
-[![Go Report Card](https://goreportcard.com/badge/github.com/jah118/allure-portal-hub)](https://goreportcard.com/report/github.com/jah118/allure-portal-hub)
 [![Go version](https://img.shields.io/github/go-mod/go-version/jah118/allure-portal-hub)](go.mod)
 [![Release](https://img.shields.io/github/v/release/jah118/allure-portal-hub)](https://github.com/jah118/allure-portal-hub/releases/latest)
 [![License](https://img.shields.io/github/license/jah118/allure-portal-hub)](LICENSE)
