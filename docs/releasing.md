@@ -35,7 +35,8 @@ Replace `vX.Y.Z-rc.1` with an actual version: `vMAJOR.MINOR.PATCH-rc.N` for a re
 or `vMAJOR.MINOR.PATCH` for stable. Stable versions must be newer than the previous stable tag.
 
 The [release workflow](../.github/workflows/release.yaml) validates the tag, runs CI, publishes both images for amd64
-and arm64, and creates release notes with digests and pull commands. Only stable releases update `latest`.
+and arm64, signs their build provenance, and creates release notes with digests and pull commands.
+The provenance bundles are attached to the release. Only stable releases update `latest`.
 Tags must point to commits in `main` history. Releases run one at a time.
 
 ## If it fails
