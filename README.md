@@ -2,6 +2,11 @@
 
 # Allure Portal Hub
 
+[![CI](https://github.com/jah118/allure-portal-hub/actions/workflows/ci.yaml/badge.svg)](https://github.com/jah118/allure-portal-hub/actions/workflows/ci.yaml)
+[![CodeQL](https://github.com/jah118/allure-portal-hub/actions/workflows/codeql.yaml/badge.svg)](https://github.com/jah118/allure-portal-hub/actions/workflows/codeql.yaml)
+[![Release](https://img.shields.io/github/v/release/jah118/allure-portal-hub)](https://github.com/jah118/allure-portal-hub/releases/latest)
+[![License](https://img.shields.io/github/license/jah118/allure-portal-hub)](LICENSE)
+
 Inspired by [fescobar/allure-docker-service](https://github.com/fescobar/allure-docker-service) and its multi-project report hosting.
 
 This project was developed with **heavy use of AI coding tools**, including its code and documentation.
