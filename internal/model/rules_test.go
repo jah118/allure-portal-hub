@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // Outcome picks the badge a report shows, so each rule and its precedence is pinned here.
@@ -77,4 +78,25 @@ func TestValidateURL(t *testing.T) {
 			t.Errorf("ValidateURL(%q) accepted", bad)
 		}
 	}
+}
+
+func FuzzValidateURL(f *testing.F) {
+	for _, s := range []string{"", "https://ci.example/run/1", "HTTP://ci.example", "javascript:alert(1)", " https://ci.example",
+		"https://ci.example/#\u0085", "https://ci.example/#%0A",
+		"https://user:secret@ci.example", "https:ci.example", "https:///ci.example", "//ci.example"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if ValidateURL(s) != nil || s == "" {
+			return
+		}
+		scheme, authority, ok := strings.Cut(s, "://")
+		if i := strings.IndexAny(authority, "/?#"); i >= 0 {
+			authority = authority[:i]
+		}
+		if !ok || (!strings.EqualFold(scheme, "http") && !strings.EqualFold(scheme, "https")) ||
+			authority == "" || strings.Contains(authority, "@") || len(s) > 2048 || strings.ContainsFunc(s, unicode.IsControl) {
+			t.Fatalf("accepted %q", s)
+		}
+	})
 }
