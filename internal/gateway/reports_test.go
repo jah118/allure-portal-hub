@@ -21,14 +21,15 @@ func TestValidPath(t *testing.T) {
 }
 
 func FuzzValidPath(f *testing.F) {
-	for _, v := range []string{"index.html", "awesome/index.html", "..", "x/../y", "/abs", `x\y`, "C:/x", "x//y"} {
+	for _, v := range []string{"index.html", "awesome/index.html", ".", "..", "x/../y", "/abs", `x\y`, "C:/x", "x//y", "\xff"} {
 		f.Add(v)
 	}
 	f.Fuzz(func(t *testing.T, v string) {
 		if !validPath(v) {
 			return
 		}
-		if path.Clean(v) != v || path.IsAbs(v) || v == ".." || strings.HasPrefix(v, "../") || strings.ContainsAny(v, "\\:\x00\r\n") {
+		if len(v) > 2048 || path.Clean(v) != v || path.IsAbs(v) || v == "." || v == ".." ||
+			strings.HasPrefix(v, "../") || strings.ContainsAny(v, "\\:\x00\r\n") {
 			t.Fatalf("accepted unsafe path %q", v)
 		}
 	})
