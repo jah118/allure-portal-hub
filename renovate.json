@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended",
     ":dependencyDashboard",
+    ":configMigration",
     "docker:pinDigests",
     "helpers:pinGitHubActionDigests"
   ],
@@ -22,6 +23,9 @@
   },
   "github-actions": {
     "managerFilePatterns": ["/^docs/examples/(github|gitea)-actions\\.ya?ml$/"]
+  },
+  "gitlabci": {
+    "managerFilePatterns": ["/^docs/examples/gitlab-ci\\.ya?ml$/"]
   },
   "woodpecker": {
     "managerFilePatterns": ["/^docs/examples/woodpecker\\.ya?ml$/"]
@@ -90,9 +94,21 @@
       "enabled": true
     },
     {
-      "description": "Node runtime: setup-node, Dockerfile.ci, composite action and examples move together",
+      "description": "Node runtime: setup-node, Dockerfile.ci, composite action and examples move together. Match the dep name: setup-node looks Node up as nodejs/node",
       "groupName": "Node.js runtime",
-      "matchPackageNames": ["node"]
+      "matchDepNames": ["node"]
+    },
+    {
+      "description": "Dockerfile.ci copies node from node:<major>-alpineX.Y onto alpine:X.Y: update the Alpine suffix and the base in the same PR",
+      "matchFileNames": ["Dockerfile.ci"],
+      "matchDepNames": ["node"],
+      "versionCompatibility": "^(?<version>.+)$",
+      "versioning": "regex:^(?<major>\\d+)-alpine(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "matchFileNames": ["Dockerfile.ci"],
+      "matchDepNames": ["alpine"],
+      "groupName": "Node.js runtime"
     },
     {
       "description": "Storage upgrades need the compatibility suite and a separate review",
