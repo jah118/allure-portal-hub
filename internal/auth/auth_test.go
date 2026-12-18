@@ -96,3 +96,24 @@ func TestPasswordAndMalformedEncodings(t *testing.T) {
 		t.Fatal("a password of exactly the maximum length must verify", err)
 	}
 }
+
+// FuzzCheckPassword checks that only the right password verifies and that malformed stored hashes are rejected without panicking.
+func FuzzCheckPassword(f *testing.F) {
+	const known = "correct horse battery staple"
+	hash, err := Password(known)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(hash, known)
+	f.Add(hash, known+" ")
+	f.Add("pbkdf2-sha256$1000$$", "")
+	f.Add("pbkdf2-sha256$999999999$00$00", known)
+	f.Add("sha1$1000$aa$bb", known)
+	f.Fuzz(func(t *testing.T, encoded, value string) {
+		if CheckPassword(hash, value) != (value == known) {
+			t.Fatalf("CheckPassword(hash, %q) disagrees with the known password", value)
+		}
+		// Stored hashes come from the database; any value must be handled.
+		_ = CheckPassword(encoded, value)
+	})
+}

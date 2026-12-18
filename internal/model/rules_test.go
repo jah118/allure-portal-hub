@@ -78,3 +78,21 @@ func TestValidateURL(t *testing.T) {
 		}
 	}
 }
+
+// FuzzValidateURL checks that accepted links, rendered as href, always open an http(s) page in a browser.
+func FuzzValidateURL(f *testing.F) {
+	for _, s := range []string{"https://ci.example/run/1", "HTTP://ci.example", "javascript:alert(1)", " https://ci.example",
+		"https://user:secret@ci.example", "https:ci.example", "https:///ci.example", "//ci.example"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if s == "" || ValidateURL(s) != nil {
+			return
+		}
+		lower := strings.ToLower(s)
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") ||
+			strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+			t.Fatalf("accepted %q", s)
+		}
+	})
+}

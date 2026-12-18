@@ -88,6 +88,9 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 It also scans the portal image with Docker Scout when the `DOCKERHUB_USER` and `DOCKERHUB_PAT` secrets exist;
 forks and fork PRs skip the scan. Require its aggregate `CI` check before merging.
 
+CI fuzzes each target for 30 seconds, and [Fuzz](../.github/workflows/fuzz.yaml) runs nightly for 5 minutes per target.
+Both start from the inputs that earlier runs on `main` found; a failing run uploads the inputs that broke it.
+
 Other workflows run on their own: [CodeQL](../.github/workflows/codeql.yaml) on PRs, `main` and weekly;
 [OpenSSF Scorecard](../.github/workflows/scorecard.yaml) on `main` and weekly; and [stale](../.github/workflows/stale.yaml)
 daily, which closes issues after 90 + 14 inactive days and PRs after 45 + 14.

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -113,8 +114,11 @@ func loginReturnPath(raw string) string {
 	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(raw, "\\\r\n") {
 		return adminPath
 	}
-	if u.Path != adminPath && !strings.HasPrefix(u.Path, adminPath+"/") {
+	// Check the path as sent and as browsers resolve it: "/admin%2F..%2F" and "/admin/%2e%2e/" leave /admin.
+	if !inAdmin(u.EscapedPath()) || !inAdmin(path.Clean(u.Path)) {
 		return adminPath
 	}
 	return u.RequestURI()
 }
+
+func inAdmin(p string) bool { return p == adminPath || strings.HasPrefix(p, adminPath+"/") }

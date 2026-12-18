@@ -63,6 +63,10 @@ func FuzzBranchURL(f *testing.F) {
 	f.Fuzz(func(t *testing.T, repository, template, branch string) {
 		got := Project{RepositoryURL: repository, BranchURLTemplate: template}.BranchURL(branch)
 		if got == "" {
+			// A template the project form accepts must link every valid branch.
+			if template != "" && validateBranchURLTemplate(template) == nil && ValidBranch(branch) {
+				t.Fatalf("accepted template %q rendered nothing for branch %q", template, branch)
+			}
 			return
 		}
 		base, err := url.Parse(template)
