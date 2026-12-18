@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Report publication states.
@@ -68,7 +69,9 @@ func ValidateURL(s string) error {
 		return nil
 	}
 	u, err := url.Parse(s)
-	if err != nil || len(s) > 2048 || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	// url.Parse allows control characters after "#".
+	if err != nil || len(s) > 2048 || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		strings.ContainsFunc(s, unicode.IsControl) {
 		return errors.New("URLs must be absolute http(s) URLs without credentials")
 	}
 	return nil

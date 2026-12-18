@@ -17,7 +17,8 @@ npm run format:check
 `make fast` also checks Go formatting, generated OpenAPI code, and Staticcheck.
 `make cover` prints Go statement coverage across packages.
 `make fuzz` runs each Go fuzz target for 30 seconds (`make fuzz FUZZTIME=5m` for longer); plain `go test` replays their seed inputs.
-When fuzzing finds a failure, commit the input it writes under `testdata/fuzz/` together with the fix.
+To replay a failure, unpack the `fuzz-inputs` artifact at the repository root and run `go test ./...`.
+Commit the failing input under `testdata/fuzz/` with the fix.
 
 ## Run during development
 
@@ -87,6 +88,10 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 [CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, fuzzing, vulnerability checks, and amd64/arm64 container tests.
 It also scans the portal image with Docker Scout when the `DOCKERHUB_USER` and `DOCKERHUB_PAT` secrets exist;
 forks and fork PRs skip the scan. Require its aggregate `CI` check before merging.
+
+CI fuzzes each target for 30 seconds, and [Fuzz](../.github/workflows/fuzz.yaml) runs nightly for 5 minutes per target.
+Both reuse inputs from successful runs on `main` when available. Start **Fuzz** manually to choose a duration
+in seconds or minutes. A failure uploads only newly discovered inputs for 7 days.
 
 Other workflows run on their own: [CodeQL](../.github/workflows/codeql.yaml) on PRs, `main` and weekly;
 [OpenSSF Scorecard](../.github/workflows/scorecard.yaml) on `main` and weekly; and [stale](../.github/workflows/stale.yaml)

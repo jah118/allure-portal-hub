@@ -96,3 +96,30 @@ func TestPasswordAndMalformedEncodings(t *testing.T) {
 		t.Fatal("a password of exactly the maximum length must verify", err)
 	}
 }
+
+func FuzzCheckPassword(f *testing.F) {
+	const known = "correct horse battery staple"
+	// Fixed test vector so every worker starts with the same corpus.
+	const salt = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const hash = "pbkdf2-sha256$1000$" + salt + "$69d20941db2c10d4c18c340ef54619b2af312906c53455fffb1f9ad99bae5b67"
+	f.Add(hash, known)
+	f.Add(hash, known+" ")
+	f.Add(hash+"$extra", known)
+	f.Add("pbkdf2-sha256$1000$"+salt+"$00", known)
+	f.Add("pbkdf2-sha256$1000$$", "")
+	f.Add("pbkdf2-sha256$999999999$00$00", known)
+	f.Add("sha1$1000$aa$bb", known)
+	f.Fuzz(func(t *testing.T, encoded, value string) {
+		ok := CheckPassword(encoded, value)
+		if encoded == hash && value == known && !ok {
+			t.Fatal("rejected the known test vector")
+		}
+		if !ok {
+			return
+		}
+		fields := strings.Split(encoded, "$")
+		if len(fields) != 4 || fields[0] != "pbkdf2-sha256" || len(fields[2]) != 64 || len(fields[3]) != 64 || len(value) > maxPasswordBytes {
+			t.Fatal("accepted a malformed password record or overlong password")
+		}
+	})
+}

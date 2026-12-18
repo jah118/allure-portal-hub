@@ -10,34 +10,41 @@ import (
 	"html"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestLoginReturnPath(t *testing.T) {
-	for _, raw := range []string{"", "https://evil.example/admin", "//evil.example/admin", "/other", "/admin\\evil", "/admin\r\nLocation: evil"} {
+	for _, raw := range []string{"", "https://evil.example/admin", "//evil.example/admin", "/other", "/admin\\evil", "/admin\r\nLocation: evil",
+		"/admin%2F..%2Fother", "/admin/%2e%2e/other", "/admin/../other", "/%61dmin"} {
 		if got := loginReturnPath(raw); got != "/admin" {
 			t.Fatalf("unsafe redirect %q: %q", raw, got)
 		}
 	}
-	const target = "/admin/projects/sample?tab=settings"
-	if got := loginReturnPath(target); got != target {
-		t.Fatal(got)
+	for _, target := range []string{"/admin", "/admin/projects/sample?tab=settings", "/admin/projects/a%20b"} {
+		if got := loginReturnPath(target); got != target {
+			t.Fatal(got)
+		}
 	}
 }
 
-// FuzzLoginReturnPath checks that the post-login redirect never leaves this origin or splits headers.
+// FuzzLoginReturnPath checks the redirect before and after resolving it against the portal origin.
 func FuzzLoginReturnPath(f *testing.F) {
-	for _, raw := range []string{"/admin/projects/sample?tab=settings", "//evil.example/admin", "/admin\\evil", "/admin/..//evil", "/admin%2F..%2F"} {
+	for _, raw := range []string{"/admin/projects/sample?tab=settings", "//evil.example/admin", "/admin\\evil",
+		"/admin/..//evil", "/admin%2F..%2F", "/admin/%2e%2e/other", "/admin/projects/a%20b"} {
 		f.Add(raw)
 	}
+	base, _ := url.Parse("https://portal.example/")
 	f.Fuzz(func(t *testing.T, raw string) {
 		got := loginReturnPath(raw)
 		u, err := url.Parse(got)
-		if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(got, "/") || strings.HasPrefix(got, "//") ||
-			strings.ContainsAny(got, "\\\r\n\t") {
+		if err != nil || u.Scheme != "" || u.Host != "" || strings.HasPrefix(got, "//") || strings.ContainsAny(got, "\\\r\n\t") {
 			t.Fatalf("loginReturnPath(%q) = %q, not a same-origin path", raw, got)
+		}
+		if r := base.ResolveReference(u); r.Host != base.Host || !inAdmin(r.EscapedPath()) || !inAdmin(path.Clean(r.Path)) {
+			t.Fatalf("loginReturnPath(%q) = %q, resolves to %q outside /admin", raw, got, r)
 		}
 	})
 }

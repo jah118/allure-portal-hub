@@ -113,8 +113,16 @@ func loginReturnPath(raw string) string {
 	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(raw, "\\\r\n") {
 		return adminPath
 	}
-	if u.Path != adminPath && !strings.HasPrefix(u.Path, adminPath+"/") {
+	if !inAdmin(u.EscapedPath()) {
 		return adminPath
+	}
+	// URL resolution preserves repeated slashes that path.Clean would collapse.
+	for segment := range strings.SplitSeq(u.Path, "/") {
+		if segment == ".." {
+			return adminPath
+		}
 	}
 	return u.RequestURI()
 }
+
+func inAdmin(p string) bool { return p == adminPath || strings.HasPrefix(p, adminPath+"/") }

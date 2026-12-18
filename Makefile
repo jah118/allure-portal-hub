@@ -104,9 +104,11 @@ test-race: ## Run Go tests with the race detector (needs cgo)
 FUZZTIME ?= 30s
 .PHONY: fuzz
 fuzz: ## Fuzz every Go fuzz target for FUZZTIME each (default 30s)
-	@for file in $$(git grep -l '^func Fuzz' -- '*_test.go'); do \
+	@files=$$(git grep -l '^func Fuzz' -- '*_test.go') || { echo "No Go fuzz targets found" >&2; exit 1; }; \
+	for file in $$files; do \
 		for target in $$(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\).*/\1/p' "$$file"); do \
-			go test -run '^$$' -fuzz "^$$target\$$" -fuzztime $(FUZZTIME) "./$$(dirname "$$file")" || exit 1; \
+			echo "Fuzzing $$target in $$file"; \
+			go test -run '^$$' -fuzz "^$$target\$$" -fuzztime "$(FUZZTIME)" "./$$(dirname "$$file")" || exit 1; \
 		done; \
 	done
 
