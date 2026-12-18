@@ -37,7 +37,7 @@ services:
     restart: unless-stopped
   storage:
     platform: linux/amd64
-    image: allure/allure-report-storage:v1.2.0@sha256:7a126ea04240726889349b7278a73cb65d23a6d5452055cc4361c6da2fe542c8
+    image: allure/allure-report-storage:v1.3.0@sha256:34a6b865b58d5b7681e3cfe25af95ee2149c414e763f78c7fef8f20c88765910
     environment:
       ACCESS_TOKEN: ${STORAGE_BOOTSTRAP_TOKEN:?Set STORAGE_BOOTSTRAP_TOKEN in .env}
       # Not "?"-required: compose.external-storage.yaml reads this file but runs no Storage.

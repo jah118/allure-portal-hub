@@ -48,7 +48,7 @@ It does not run hosted CI runners or GitHub Actions.
 For `test:integration` without Docker:
 
 ```sh
-git clone --depth 1 --branch v1.2.0 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
+git clone --depth 1 --branch v1.3.0 https://github.com/allure-framework/allure-report-storage.git .local/report-storage
 npm --prefix .local/report-storage install --omit=dev --ignore-scripts
 npm --prefix .local/tooling install --ignore-scripts typescript@5.9.3 @types/node@22
 node .local/tooling/node_modules/typescript/bin/tsc --project .local/report-storage/tsconfig.json --typeRoots .local/tooling/node_modules/@types
