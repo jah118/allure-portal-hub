@@ -133,10 +133,51 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:containers
+  image-scan:
+    name: Docker Scout image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check Docker Hub credentials
+        id: credentials
+        env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
+        run: |
+          if [[ -n "$DOCKERHUB_USER" && -n "$DOCKERHUB_PAT" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image for scanning
+        if: ${{ steps.credentials.outputs.configured == 'true' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: allure-portal-hub:ci-scan
+          cache-from: type=gha,scope=allure-portal-hub-scan
+          cache-to: type=gha,scope=allure-portal-hub-scan,mode=max
+      - name: Scan for critical and high vulnerabilities
+        if: ${{ steps.credentials.outputs.configured == 'true' }}
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: local://allure-portal-hub:ci-scan
+          dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_PAT }}
+          only-severities: critical,high
+          exit-code: true
+          write-comment: false
+      - name: Report skipped scan when credentials are unavailable
+        if: ${{ steps.credentials.outputs.configured != 'true' }}
+        run: echo 'Docker Scout scan skipped; configure DOCKERHUB_USER and DOCKERHUB_PAT repository secrets.'
   ci:
     name: CI
     if: always()
-    needs: [checks, containers]
+    needs: [checks, containers, image-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
