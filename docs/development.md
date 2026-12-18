@@ -16,6 +16,8 @@ npm run format:check
 
 `make fast` also checks Go formatting, generated OpenAPI code, and Staticcheck.
 `make cover` prints Go statement coverage across packages.
+`make fuzz` runs each Go fuzz target for 30 seconds (`make fuzz FUZZTIME=5m` for longer); plain `go test` replays their seed inputs.
+When fuzzing finds a failure, commit the input it writes under `testdata/fuzz/` together with the fix.
 
 ## Run during development
 
@@ -82,7 +84,7 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 
 ## Dependencies and CI
 
-[CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
+[CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, fuzzing, vulnerability checks, and amd64/arm64 container tests.
 It also scans the portal image with Docker Scout when the `DOCKERHUB_USER` and `DOCKERHUB_PAT` secrets exist;
 forks and fork PRs skip the scan. Require its aggregate `CI` check before merging.
 

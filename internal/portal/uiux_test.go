@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +25,21 @@ func TestLoginReturnPath(t *testing.T) {
 	if got := loginReturnPath(target); got != target {
 		t.Fatal(got)
 	}
+}
+
+// FuzzLoginReturnPath checks that the post-login redirect never leaves this origin or splits headers.
+func FuzzLoginReturnPath(f *testing.F) {
+	for _, raw := range []string{"/admin/projects/sample?tab=settings", "//evil.example/admin", "/admin\\evil", "/admin/..//evil", "/admin%2F..%2F"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		got := loginReturnPath(raw)
+		u, err := url.Parse(got)
+		if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(got, "/") || strings.HasPrefix(got, "//") ||
+			strings.ContainsAny(got, "\\\r\n\t") {
+			t.Fatalf("loginReturnPath(%q) = %q, not a same-origin path", raw, got)
+		}
+	})
 }
 
 func TestHistoryPaginationBoundary(t *testing.T) {

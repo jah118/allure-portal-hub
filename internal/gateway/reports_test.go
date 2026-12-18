@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"path"
 	"strings"
 	"testing"
 )
@@ -17,4 +18,18 @@ func TestValidPath(t *testing.T) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
+}
+
+func FuzzValidPath(f *testing.F) {
+	for _, v := range []string{"index.html", "awesome/index.html", "..", "x/../y", "/abs", `x\y`, "C:/x", "x//y"} {
+		f.Add(v)
+	}
+	f.Fuzz(func(t *testing.T, v string) {
+		if !validPath(v) {
+			return
+		}
+		if path.Clean(v) != v || path.IsAbs(v) || v == ".." || strings.HasPrefix(v, "../") || strings.ContainsAny(v, "\\:\x00\r\n") {
+			t.Fatalf("accepted unsafe path %q", v)
+		}
+	})
 }

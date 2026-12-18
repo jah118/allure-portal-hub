@@ -100,6 +100,16 @@ cover: ## Run Go tests and print coverage across packages (profile in .local/cov
 test-race: ## Run Go tests with the race detector (needs cgo)
 	CGO_ENABLED=1 go test -race ./... -count=1 -timeout 10m
 
+# Runs each `func FuzzXxx` in a *_test.go file; failing inputs land in its package's testdata/fuzz/.
+FUZZTIME ?= 30s
+.PHONY: fuzz
+fuzz: ## Fuzz every Go fuzz target for FUZZTIME each (default 30s)
+	@for file in $$(git grep -l '^func Fuzz' -- '*_test.go'); do \
+		for target in $$(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\).*/\1/p' "$$file"); do \
+			go test -run '^$$' -fuzz "^$$target\$$" -fuzztime $(FUZZTIME) "./$$(dirname "$$file")" || exit 1; \
+		done; \
+	done
+
 .PHONY: test-integration
 test-integration: build ## Publish real reports to a built Storage checkout (see README)
 	npm run test:integration
