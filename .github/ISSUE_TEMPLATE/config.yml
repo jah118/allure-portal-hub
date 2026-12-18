@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/jah118/allure-portal-hub/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
