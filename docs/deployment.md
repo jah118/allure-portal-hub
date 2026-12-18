@@ -40,6 +40,15 @@ Run `docker compose pull`, then `docker compose up -d --no-build`.
 The publisher image for CI is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`.
 Pin versions and back up both volumes before upgrading.
 
+Each release image has a signed [SLSA build provenance](https://slsa.dev/provenance) attestation.
+Check that an image was built by this repository's release workflow before you deploy it:
+
+```sh
+gh attestation verify oci://ghcr.io/jah118/allure-portal-hub:VERSION --repo jah118/allure-portal-hub
+```
+
+The same bundles are attached to each release as `.intoto.jsonl` files, for checks without the GitHub API (`--bundle`).
+
 ## Use an external Storage
 
 Run only the portal against Allure Report Storage hosted elsewhere, such as the

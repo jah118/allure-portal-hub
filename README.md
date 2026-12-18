@@ -7,7 +7,6 @@
 [![Coverage](https://img.shields.io/endpoint?url=https://jah118.github.io/allure-portal-hub/coverage.json)](https://jah118.github.io/allure-portal-hub/)
 [![Allure report](https://img.shields.io/badge/Allure-report-orange)](https://jah118.github.io/allure-portal-hub/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jah118/allure-portal-hub/badge)](https://scorecard.dev/viewer/?uri=github.com/jah118/allure-portal-hub)
-[![Go Report Card](https://goreportcard.com/badge/github.com/jah118/allure-portal-hub)](https://goreportcard.com/report/github.com/jah118/allure-portal-hub)
 [![Go version](https://img.shields.io/github/go-mod/go-version/jah118/allure-portal-hub)](go.mod)
 [![Release](https://img.shields.io/github/v/release/jah118/allure-portal-hub)](https://github.com/jah118/allure-portal-hub/releases/latest)
 [![License](https://img.shields.io/github/license/jah118/allure-portal-hub)](LICENSE)
@@ -224,3 +223,12 @@ See [deployment and maintenance](docs/deployment.md) for settings, backups, reco
 | [Development](docs/development.md)                | Run locally, tests, dependency updates                                 |
 | [Concurrency checks](docs/concurrency-testing.md) | Local measurements and capacity limits                                 |
 | [Releasing](docs/releasing.md)                    | Version tags and image publication                                     |
+
+## Contributing and support
+
+- **Bugs, questions, and ideas:** open an [issue](https://github.com/jah118/allure-portal-hub/issues/new/choose); past reports are searchable in [all issues](https://github.com/jah118/allure-portal-hub/issues?q=is%3Aissue).
+- **Security vulnerabilities:** report them privately as described in [SECURITY.md](SECURITY.md).
+- **Code and docs:** see [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request process and [development](docs/development.md) for the test suites.
+- **Releases:** images and release notes are on the [releases page](https://github.com/jah118/allure-portal-hub/releases).
+
+Licensed under the [Apache License 2.0](LICENSE).
