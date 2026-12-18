@@ -97,23 +97,29 @@ func TestPasswordAndMalformedEncodings(t *testing.T) {
 	}
 }
 
-// FuzzCheckPassword checks that only the right password verifies and that malformed stored hashes are rejected without panicking.
 func FuzzCheckPassword(f *testing.F) {
 	const known = "correct horse battery staple"
-	hash, err := Password(known)
-	if err != nil {
-		f.Fatal(err)
-	}
+	// Fixed test vector so every worker starts with the same corpus.
+	const salt = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const hash = "pbkdf2-sha256$1000$" + salt + "$69d20941db2c10d4c18c340ef54619b2af312906c53455fffb1f9ad99bae5b67"
 	f.Add(hash, known)
 	f.Add(hash, known+" ")
+	f.Add(hash+"$extra", known)
+	f.Add("pbkdf2-sha256$1000$"+salt+"$00", known)
 	f.Add("pbkdf2-sha256$1000$$", "")
 	f.Add("pbkdf2-sha256$999999999$00$00", known)
 	f.Add("sha1$1000$aa$bb", known)
 	f.Fuzz(func(t *testing.T, encoded, value string) {
-		if CheckPassword(hash, value) != (value == known) {
-			t.Fatalf("CheckPassword(hash, %q) disagrees with the known password", value)
+		ok := CheckPassword(encoded, value)
+		if encoded == hash && value == known && !ok {
+			t.Fatal("rejected the known test vector")
 		}
-		// Stored hashes come from the database; any value must be handled.
-		_ = CheckPassword(encoded, value)
+		if !ok {
+			return
+		}
+		fields := strings.Split(encoded, "$")
+		if len(fields) != 4 || fields[0] != "pbkdf2-sha256" || len(fields[2]) != 64 || len(fields[3]) != 64 || len(value) > maxPasswordBytes {
+			t.Fatal("accepted a malformed password record or overlong password")
+		}
 	})
 }

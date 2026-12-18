@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // Outcome picks the badge a report shows, so each rule and its precedence is pinned here.
@@ -79,19 +80,22 @@ func TestValidateURL(t *testing.T) {
 	}
 }
 
-// FuzzValidateURL checks that accepted links, rendered as href, always open an http(s) page in a browser.
 func FuzzValidateURL(f *testing.F) {
-	for _, s := range []string{"https://ci.example/run/1", "HTTP://ci.example", "javascript:alert(1)", " https://ci.example",
+	for _, s := range []string{"", "https://ci.example/run/1", "HTTP://ci.example", "javascript:alert(1)", " https://ci.example",
+		"https://ci.example/#\u0085", "https://ci.example/#%0A",
 		"https://user:secret@ci.example", "https:ci.example", "https:///ci.example", "//ci.example"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if s == "" || ValidateURL(s) != nil {
+		if ValidateURL(s) != nil || s == "" {
 			return
 		}
-		lower := strings.ToLower(s)
-		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") ||
-			strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		scheme, authority, ok := strings.Cut(s, "://")
+		if i := strings.IndexAny(authority, "/?#"); i >= 0 {
+			authority = authority[:i]
+		}
+		if !ok || (!strings.EqualFold(scheme, "http") && !strings.EqualFold(scheme, "https")) ||
+			authority == "" || strings.Contains(authority, "@") || len(s) > 2048 || strings.ContainsFunc(s, unicode.IsControl) {
 			t.Fatalf("accepted %q", s)
 		}
 	})

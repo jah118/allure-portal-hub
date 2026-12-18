@@ -2,6 +2,7 @@ package model
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -57,6 +58,13 @@ func TestValidateBranchURLTemplate(t *testing.T) {
 func FuzzBranchURL(f *testing.F) {
 	f.Add("https://github.com/team/repo.git/", "", "feature/ui+smoke&fix=1")
 	f.Add("https://gitlab.com/group/repo", "", "a/../../b")
+	f.Add("https://codeberg.org/team/repo", "", "main")
+	f.Add("https://git.example/team/repo", "", "main")
+	f.Add("not a URL", "", "main")
+	f.Add("", "https://git.example/{branch}", "")
+	f.Add("", "https://git.example/no-placeholder", "main")
+	// Escaping the branch can grow the link beyond the template's 2048-byte input limit.
+	f.Add("", "https://git.example/"+strings.Repeat("a", 2000)+"/{branch}", strings.Repeat("ø", 10))
 	f.Add("", "https://git.example/repo/tree/{branch}", "feature/with space#percent%unicode-ø")
 	f.Add("", "https://git.example/repo/browse?at=refs%2Fheads%2F{branch}&view=source", "x&y=z#f")
 	f.Add("", "https://git.example/{branch}", "//evil.example/@x?y")
@@ -77,7 +85,8 @@ func FuzzBranchURL(f *testing.F) {
 			t.Fatalf("rendered %q from an unparsable base", got)
 		}
 		u, err := url.Parse(got)
-		if err != nil || ValidateURL(got) != nil || u.Scheme != base.Scheme || u.Host != base.Host {
+		if err != nil || u.User != nil || u.Host == "" || u.Host != base.Host ||
+			u.Scheme != base.Scheme || (u.Scheme != "http" && u.Scheme != "https") {
 			t.Fatalf("branch %q turned %q into %q", branch, base, got)
 		}
 	})

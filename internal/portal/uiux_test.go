@@ -30,9 +30,10 @@ func TestLoginReturnPath(t *testing.T) {
 	}
 }
 
-// FuzzLoginReturnPath checks that the post-login redirect stays under /admin on this origin, as a browser resolves it.
+// FuzzLoginReturnPath checks the redirect before and after resolving it against the portal origin.
 func FuzzLoginReturnPath(f *testing.F) {
-	for _, raw := range []string{"/admin/projects/sample?tab=settings", "//evil.example/admin", "/admin\\evil", "/admin/..//evil", "/admin%2F..%2F"} {
+	for _, raw := range []string{"/admin/projects/sample?tab=settings", "//evil.example/admin", "/admin\\evil",
+		"/admin/..//evil", "/admin%2F..%2F", "/admin/%2e%2e/other", "/admin/projects/a%20b"} {
 		f.Add(raw)
 	}
 	base, _ := url.Parse("https://portal.example/")
