@@ -3,11 +3,11 @@
 # The runtime base, in one place so the base.name label matches FROM.
 # Distroless static has CA certificates, tzdata and /tmp, but no shell or package manager.
 # It publishes no version tags; nonroot is its recommended variant (USER below still applies).
-ARG BASE_IMAGE=gcr.io/distroless/static-debian13:nonroot
+ARG BASE_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG BUILDPLATFORM
 
 # Build on the native platform and cross-compile, so multi-arch builds skip emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -22,7 +22,7 @@ ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/allure-portal-hub ./cmd/allure-portal-hub \
+    go build -buildvcs=false -mod=readonly -trimpath -ldflags="-s -w" -o /out/allure-portal-hub ./cmd/allure-portal-hub \
  && install -d -m 0700 /out/data
 
 FROM ${BASE_IMAGE}
