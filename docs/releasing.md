@@ -8,9 +8,14 @@ do not create a release manually first.
 VERSION=vX.Y.Z-rc.1
 git checkout main
 git pull --ff-only
-git tag "$VERSION"
+git tag -a "$VERSION"   # opens an editor for the release highlights
 git push origin "$VERSION"
 ```
+
+The annotated tag message becomes the **Highlights** section of the release notes, above the generated change list.
+Summarize the major user-facing changes and what an upgrade needs (new settings, migrations, breaking changes),
+or say that no action is needed. Also name any fixed vulnerability by its advisory or CVE id.
+Stable tags must have a message; release candidates may skip it. Signed tags (`git tag -s`) work too.
 
 Replace `vX.Y.Z-rc.1` with an actual version: `vMAJOR.MINOR.PATCH-rc.N` for a release candidate
 or `vMAJOR.MINOR.PATCH` for stable. Stable versions must be newer than the previous stable tag.
@@ -21,7 +26,7 @@ Tags must point to commits in `main` history. Releases run one at a time.
 
 ## If it fails
 
-- **Tag validation failed:** correct the version or commit. If no release or images were published, remove the rejected
+- **Tag validation failed:** correct the version, commit, or missing tag message. If no release or images were published, remove the rejected
   tag with `git push --delete origin "$VERSION"` and `git tag -d "$VERSION"`, then tag again.
 - **CI, build or release creation failed:** rerun the failed jobs in Actions. A retry may republish the same commit's
   images; an existing release or another commit's image tag is never overwritten.

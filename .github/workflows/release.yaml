@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
+      highlights: ${{ steps.tag.outputs.highlights }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +46,18 @@ jobs:
               echo "::error::$TAG must be newer than the previous stable version $previous"; exit 1
             fi
           fi
+          # Release highlights come from the annotated tag message; checkout rewrites tags, so read it from the API.
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          highlights=
+          if [ "${ref%% *}" = tag ]; then
+            highlights=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#* }" --jq .message |
+              sed '/^-----BEGIN .*SIGNATURE-----$/,$d')
+          fi
+          if [ "$prerelease" = false ] && [ -z "${highlights//[[:space:]]/}" ]; then
+            echo "::error::$TAG needs an annotated tag message with highlights and upgrade notes (git tag -a)"; exit 1
+          fi
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          { echo 'highlights<<EOF_HIGHLIGHTS'; printf '%s\n' "$highlights"; echo EOF_HIGHLIGHTS; } >> "$GITHUB_OUTPUT"
   verify:
     needs: validate
     uses: ./.github/workflows/ci.yaml
@@ -140,9 +152,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+          HIGHLIGHTS: ${{ needs.validate.outputs.highlights }}
           TAG: ${{ github.ref_name }}
         run: |
-          notes="## Container images (linux/amd64, linux/arm64)"$'\n'
+          notes=
+          if [ -n "${HIGHLIGHTS//[[:space:]]/}" ]; then notes="## Highlights"$'\n\n'"$HIGHLIGHTS"$'\n\n'; fi
+          notes+="## Container images (linux/amd64, linux/arm64)"$'\n'
           for name in allure-portal-hub allure-portal-hub-ci; do
             image="$REGISTRY/$name"
             digest=$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest)

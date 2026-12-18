@@ -223,3 +223,12 @@ See [deployment and maintenance](docs/deployment.md) for settings, backups, reco
 | [Development](docs/development.md)                | Run locally, tests, dependency updates                                 |
 | [Concurrency checks](docs/concurrency-testing.md) | Local measurements and capacity limits                                 |
 | [Releasing](docs/releasing.md)                    | Version tags and image publication                                     |
+
+## Contributing and support
+
+- **Bugs, questions, and ideas:** open an [issue](https://github.com/jah118/allure-portal-hub/issues/new/choose); past reports are searchable in [all issues](https://github.com/jah118/allure-portal-hub/issues?q=is%3Aissue).
+- **Security vulnerabilities:** report them privately as described in [SECURITY.md](SECURITY.md).
+- **Code and docs:** see [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request process and [development](docs/development.md) for the test suites.
+- **Releases:** images and release notes are on the [releases page](https://github.com/jah118/allure-portal-hub/releases).
+
+Licensed under the [Apache License 2.0](LICENSE).
