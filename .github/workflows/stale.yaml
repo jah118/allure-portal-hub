@@ -1,0 +1,26 @@
+name: Stale
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: 90
+          days-before-pr-stale: 45
+          days-before-close: 14
+          stale-issue-message: This issue has had no activity for 90 days. It will close in 14 days unless someone comments or the stale label is removed.
+          stale-pr-message: This pull request has had no activity for 45 days. It will close in 14 days unless someone comments, pushes, or removes the stale label.
+          # Triaged work waits on maintainers, not the author.
+          exempt-issue-labels: help wanted,good first issue,ready-for-agent,accessibility
+          exempt-all-milestones: true
+          exempt-draft-pr: true

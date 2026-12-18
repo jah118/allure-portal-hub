@@ -35,10 +35,21 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           name: allure-report.html
           path: ${{ runner.temp }}/allure-download
+      # A missing badge must not hold back the report.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: coverage.json
+          path: ${{ runner.temp }}/allure-download
       - name: Stage the standalone HTML
         run: |
           mkdir "$RUNNER_TEMP/allure-site"
           mv "$RUNNER_TEMP/allure-download/allure-report.html" "$RUNNER_TEMP/allure-site/index.html"
+          if [[ -f "$RUNNER_TEMP/allure-download/coverage.json" ]]; then
+            mv "$RUNNER_TEMP/allure-download/coverage.json" "$RUNNER_TEMP/allure-site/"
+          fi
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/allure-site

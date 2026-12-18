@@ -29,7 +29,7 @@ Tags must point to commits in `main` history. Releases run one at a time.
 ## Check the published images
 
 Before using a release in a deployment, check that it contains both image pull commands.
-Then [sign in to GHCR](deployment.md#use-released-images), confirm each image lists `linux/amd64` and `linux/arm64`,
+Then confirm each image lists `linux/amd64` and `linux/arm64`,
 and run the container suite on the pulled images without rebuilding them:
 
 ```sh

@@ -111,6 +111,28 @@ jobs:
             if [[ "$NODE_RESULTS" != true ]]; then echo '- Node results missing.'; fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
           [[ "$GO_RESULTS" == true && "$NODE_RESULTS" == true ]]
+      # Allure Pages publishes this next to the report for the README's coverage badge.
+      - name: Write coverage badge
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        id: coverage
+        run: |
+          [[ -s "$RUNNER_TEMP/go-cover.out" ]] || exit 0
+          go tool cover -func="$RUNNER_TEMP/go-cover.out" | awk 'END {
+            pct = $NF + 0
+            color = pct >= 80 ? "brightgreen" : pct >= 60 ? "yellow" : "red"
+            printf "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"%s\",\"color\":\"%s\"}\n", $NF, color
+          }' > "$RUNNER_TEMP/coverage.json"
+          cat "$RUNNER_TEMP/coverage.json"
+          echo "json=true" >> "$GITHUB_OUTPUT"
+      - name: Upload coverage badge
+        if: ${{ !cancelled() && steps.coverage.outputs.json == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage.json
+          path: ${{ runner.temp }}/coverage.json
+          archive: false
+          retention-days: 7
+          overwrite: true
       - run: npm audit --audit-level=high
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   containers:

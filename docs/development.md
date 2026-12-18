@@ -83,7 +83,14 @@ The browser reference at `/docs` needs jsDelivr; `/openapi.json` works offline.
 ## Dependencies and CI
 
 [CI](../.github/workflows/ci.yaml) adds race tests, Staticcheck, vulnerability checks, and amd64/arm64 container tests.
-Require its aggregate `CI` check before merging. Dependabot opens weekly update PRs for npm, Go modules,
+It also scans the portal image with Docker Scout when the `DOCKERHUB_USER` and `DOCKERHUB_PAT` secrets exist;
+forks and fork PRs skip the scan. Require its aggregate `CI` check before merging.
+
+Other workflows run on their own: [CodeQL](../.github/workflows/codeql.yaml) on PRs, `main` and weekly;
+[OpenSSF Scorecard](../.github/workflows/scorecard.yaml) on `main` and weekly; and [stale](../.github/workflows/stale.yaml)
+daily, which closes issues after 90 + 14 inactive days and PRs after 45 + 14.
+
+Dependabot opens weekly update PRs for npm, Go modules,
 and live GitHub Actions workflows. Renovate covers images, the Go toolchain, inline Go tools, and
 CI examples. Both use manual review.
 
@@ -104,7 +111,8 @@ push CI run whose commit still matches the tip of `main`. Before enabling the si
 the repository supports Pages and review a successful run's report, including its test names and
 attachments, for public exposure. Select **GitHub Actions** as the Pages source and set the
 repository Actions variable `ALLURE_REPORT_PAGES` to `true`. The deployment environment shows the
-site URL once a deployment succeeds.
+site URL once a deployment succeeds. The site also serves `coverage.json`, the Go coverage
+behind the README badge.
 
 A future [Playwright suite](https://allurereport.org/docs/playwright/) can write results and
 attachments to a third temporary directory and pass it to the same Allure command.
