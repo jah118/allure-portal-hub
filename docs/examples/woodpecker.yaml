@@ -3,7 +3,7 @@
 # Require approval for pull requests before enabling PR access to those secrets.
 steps:
   - name: tests
-    image: node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+    image: node:26-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e
     commands:
       - npm ci
       - npx playwright install --with-deps
