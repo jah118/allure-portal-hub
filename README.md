@@ -1,3 +1,5 @@
+<img src="internal/portal/web/static/logo.svg" alt="" width="72">
+
 # Allure Portal Hub
 
 Inspired by [fescobar/allure-docker-service](https://github.com/fescobar/allure-docker-service) and its multi-project report hosting.
