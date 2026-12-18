@@ -26,7 +26,7 @@ tests:
 allure:
   stage: report
   image:
-    name: ghcr.io/jah118/allure-portal-hub-ci:v0.1.0
+    name: ghcr.io/jah118/allure-portal-hub-ci:v0.4.0
     # GitLab runs the script through a shell, so the image's publisher entry point must be cleared.
     entrypoint: [""]
   when: always

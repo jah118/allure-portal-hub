@@ -6,7 +6,7 @@ Set your deployed `REPORT_BASE_URL` before creating tokens; changing it requires
 
 ## Publish locally
 
-You need Node 22+, Git, and an Allure reporter configured in your test project.
+You need Node 24+, Git, and an Allure reporter configured in your test project.
 
 1. In the **hub checkout**, install the publisher once:
 
@@ -65,8 +65,8 @@ composite action, the `allure-portal-hub-ci` container image, or Node directly. 
 the official Allure CLI and action instead.
 
 1. Copy an example below into your test repository's CI configuration.
-2. Replace the publisher URL and `PINNED_COMMIT`, or the image tag, with a version you can access.
-   See [released images](deployment.md#use-released-images) for registry login.
+2. Replace the publisher URL and `PINNED_COMMIT`, or the image tag, with a pinned
+   [release](https://github.com/jah118/allure-portal-hub/releases).
 3. Add the project token as a secret and configure your reporter to write `allure-results`.
 
 The examples use Playwright with `allure-playwright` configured and a committed lockfile.
@@ -126,7 +126,7 @@ npm ci --ignore-scripts --omit=dev
 node /path/to/allure-portal-hub/ci/publish.mjs allure-results
 ```
 
-Use Node 22+ and provide `ALLURE_TOKEN` through your CI secret store. The helper reads the current runner's
+Use Node 24+ and provide `ALLURE_TOKEN` through your CI secret store. The helper reads the current runner's
 environment for the supported platforms above. Use `ci/local.mjs` for a developer checkout; it fills in
 repository metadata from Git.
 

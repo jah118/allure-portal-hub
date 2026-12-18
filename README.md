@@ -5,7 +5,7 @@ Inspired by [fescobar/allure-docker-service](https://github.com/fescobar/allure-
 This project was developed with **heavy use of AI coding tools**, including its code and documentation.
 
 Self-hosted Allure 3 reports for multiple projects. Tests generate `allure-results`; the official Allure CLI
-publishes reports through a Go portal to official Allure Report Storage.
+publishes reports through a Go portal to official [Allure Report Storage](https://github.com/allure-framework/allure-report-storage).
 
 - Public project pages, branch history, and latest-report links.
 - Searchable project switcher and report viewer with links back to the project and branch.
@@ -13,9 +13,11 @@ publishes reports through a Go portal to official Allure Report Storage.
 - Local publishing and examples for GitHub, GitLab, Gitea, Forgejo, and Woodpecker.
 - Optional [open modes](docs/publishing.md#open-instances): project creation without an account, and projects created on first publish.
 
+![A published Allure report in the portal's viewer, with links back to the project and branch](docs/images/report-viewer.jpg)
+
 ## Start locally
 
-You need Docker Compose with Linux containers. The secret-generation commands also need Node 22+.
+You need Docker Compose with Linux containers. The secret-generation commands also need Node.
 Run commands from this checkout. ARM64 hosts need amd64 emulation for Storage; Docker Desktop includes it.
 For Linux ARM64, see [deployment prerequisites](docs/deployment.md#deploy-with-https).
 
@@ -66,8 +68,7 @@ After editing `.env`, run `docker compose up -d`; restarting containers does not
 
 ### Run released images
 
-Choose an existing release tag and set `PORTAL_IMAGE=ghcr.io/jah118/allure-portal-hub:VERSION` in `.env`.
-For private packages, [sign in to GHCR](docs/deployment.md#use-released-images) before pulling.
+Choose a [release](https://github.com/jah118/allure-portal-hub/releases) and set `PORTAL_IMAGE=ghcr.io/jah118/allure-portal-hub:VERSION` in `.env`.
 
 ```sh
 docker compose pull
@@ -78,7 +79,7 @@ Without `PORTAL_IMAGE`, use the local build command above. Back up both volumes 
 
 ## Publish from a local machine
 
-Use Node 22+, Git, and your test framework's Allure reporter.
+Use Node 24+, Git, and your test framework's Allure reporter.
 First, install the publisher dependencies in the **hub checkout**:
 
 ```sh
@@ -107,11 +108,11 @@ For a shareable single-file report, see [portable reports](docs/publishing.md#po
 
 ## Publish from CI
 
-Tests use their normal Allure reporter and language toolchain. Publishing uses Node 22+; the examples use Node 24.
+Tests use their normal Allure reporter and language toolchain. Publishing uses Node 24+.
 Java is not needed on the server.
 
 1. Configure the reporter to write `allure-results`, or adjust the example's results path.
-2. Copy an example below and replace its publisher URL/commit or image tag with a pinned version you can access.
+2. Copy an example below and replace its publisher URL/commit or image tag with a pinned release.
 3. Save the project token as the CI secret shown below. Publish after either test outcome, keeping test failures visible.
 
 | Platform                | Publishing                                         | Token secret   | Example                                       |

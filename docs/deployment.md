@@ -33,16 +33,11 @@ Docker Desktop includes it; on Linux, install it if needed with
 ## Use released images
 
 Choose an existing tag from [Releases](https://github.com/jah118/allure-portal-hub/releases).
-For private GHCR packages, use a GitHub personal access token (classic) with `read:packages` and package access:
-
-```sh
-# Bash / Git Bash; set GHCR_TOKEN first.
-echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
-```
+Both images are public on GHCR and need no registry login.
 
 Set `PORTAL_IMAGE=ghcr.io/jah118/allure-portal-hub:VERSION` in `.env`, replacing `VERSION` with your chosen tag.
 Run `docker compose pull`, then `docker compose up -d --no-build`.
-The publisher image is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`; CI runners need registry access too.
+The publisher image for CI is `ghcr.io/jah118/allure-portal-hub-ci:VERSION`.
 Pin versions and back up both volumes before upgrading.
 
 ## Use an external Storage
