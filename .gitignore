@@ -32,3 +32,4 @@ data/portal.sqlite
 /.codex
 /.agents
 skills-lock.json
+wrangler.toml
