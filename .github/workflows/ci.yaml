@@ -134,7 +134,7 @@ jobs:
           retention-days: 7
           overwrite: true
       - run: npm audit --audit-level=high
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
   containers:
     strategy:
       fail-fast: false
