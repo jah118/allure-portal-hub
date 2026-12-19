@@ -24,7 +24,7 @@ const portalImage = published.portal || `${project}-portal`;
 const image = published.publisher || `${project}-publisher`,
   gitea = `${project}-gitea`;
 const giteaImage =
-  "gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504";
+  "gitea/gitea:28.5.0@sha256:619803f3608fee9d3689e7747343f09ca341230a0c32122740802609b097fa3d";
 const availablePort = () =>
   new Promise((resolve, reject) => {
     const server = createServer();

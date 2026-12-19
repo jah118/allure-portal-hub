@@ -16,7 +16,7 @@ services:
 
   forgejo:
     profiles: [forgejo, woodpecker]
-    image: data.forgejo.org/forgejo/forgejo:17.0.1
+    image: data.forgejo.org/forgejo/forgejo:17.0.4@sha256:e48e91547a2d7dcfc32e667d27a5b168e3e38d08e8d242dcfdc3d945d725ea66
     environment:
       FORGEJO__database__DB_TYPE: sqlite3
       FORGEJO__security__INSTALL_LOCK: "true"
@@ -28,7 +28,7 @@ services:
 
   forgejo-runner:
     profiles: [forgejo]
-    image: data.forgejo.org/forgejo/runner:13.2.1
+    image: data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
     user: "0:0"
     working_dir: /tmp
     environment:
@@ -47,7 +47,7 @@ services:
 
   gitea:
     profiles: [gitea]
-    image: gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504
+    image: gitea/gitea:28.5.0@sha256:619803f3608fee9d3689e7747343f09ca341230a0c32122740802609b097fa3d
     environment:
       GITEA__database__DB_TYPE: sqlite3
       GITEA__security__INSTALL_LOCK: "true"
@@ -99,7 +99,7 @@ services:
 
   gitlab:
     profiles: [gitlab, woodpecker-gitlab]
-    image: gitlab/gitlab-ce:19.4.5-ce.0
+    image: gitlab/gitlab-ce:19.7.0-ce.0@sha256:ee679d1bf127f7494bf39b8028193b4fab2dc71705856c19fc6f78ef94fc3716
     hostname: gitlab
     shm_size: 256m
     environment:
