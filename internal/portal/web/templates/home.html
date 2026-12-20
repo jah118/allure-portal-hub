@@ -24,8 +24,6 @@
       <span class="project-icon" aria-hidden="true">↗</span>
       {{- if .Latest}}
       <span class="badge {{.Latest.Summary.Outcome}}">{{.Latest.Summary.Outcome}}</span>
-      {{- else if .Project.Enabled}}
-      <span class="badge">{{if .Project.RunCount}}No default branch report{{else}}Awaiting reports{{end}}</span>
       {{- end}}
     </div>
     <h2><a href="/p/{{.Project.Slug}}">{{.Project.Name}}</a></h2>
@@ -44,10 +42,8 @@
     <p class="muted">{{date .Latest.CreatedAt}}</p>
     {{- else}}
     <p class="empty-note">
-      {{- if .Project.RunCount}}No published report on <span class="mono">{{.Project.DefaultBranch}}</span>. Check the history for other branches and run statuses.
-      {{- else if .Project.Enabled}}Connect your CI pipeline to publish the first report.
-      {{- else}}No reports yet.
-      {{- end}}
+      No published report on <span class="mono">{{.Project.DefaultBranch}}</span>.
+      {{- if .Project.RunCount}} Check the history for other branches and run statuses.{{end}}
     </p>
     {{- end}}
     <div class="card-footer">

@@ -2,7 +2,9 @@ package portal
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"fmt"
 	"html/template"
 	"io"
 	"log/slog"
@@ -29,7 +31,10 @@ var views = func() map[string]*template.Template {
 	return views
 }()
 
+var styleVersion = fmt.Sprintf("%x", sha256.Sum256(mustRead("web/static/style.css")))
+
 var templateFuncs = template.FuncMap{
+	"styleVersion": func() string { return styleVersion },
 	"date": func(v int64) string {
 		if v == 0 {
 			return "Never"

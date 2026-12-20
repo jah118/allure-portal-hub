@@ -216,6 +216,8 @@ func TestHomeEmptyStates(t *testing.T) {
 		want string
 	}{
 		{page{Query: "missing"}, "Clear search"},
+		{page{Projects: []projectCard{{Project: model.Project{Enabled: true, DefaultBranch: "develop"}}}}, "No published report on"},
+		{page{Projects: []projectCard{{Project: model.Project{DefaultBranch: "develop"}}}}, "No published report on"},
 		{page{}, "No projects yet"},
 		{page{Projects: []projectCard{{Project: model.Project{Slug: "sample"}}}}, "Publishing paused"},
 		{page{Projects: []projectCard{{Latest: &model.Run{State: model.StateReady}}}}, "Publishing paused"},
@@ -227,5 +229,15 @@ func TestHomeEmptyStates(t *testing.T) {
 		if !strings.Contains(b.String(), tc.want) || strings.Contains(b.String(), "connect a CI pipeline") || strings.Contains(b.String(), "Connect your CI pipeline") {
 			t.Errorf("expected %q without CI setup instructions", tc.want)
 		}
+	}
+}
+
+func TestPortalStylesheetVersion(t *testing.T) {
+	var b bytes.Buffer
+	if err := renderView(&b, "home", page{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `href="/style.css?v=`+styleVersion+`"`) {
+		t.Error("portal layout must request the current stylesheet")
 	}
 }
