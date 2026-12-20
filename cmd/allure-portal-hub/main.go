@@ -20,6 +20,7 @@ import (
 	"allure-portal-hub/internal/config"
 	"allure-portal-hub/internal/httplog"
 	"allure-portal-hub/internal/hub"
+	"allure-portal-hub/internal/publication"
 	"allure-portal-hub/internal/storage"
 	"allure-portal-hub/internal/store"
 )
@@ -123,6 +124,7 @@ func run() error {
 		"reports": newServer(c.ReportListen, httplog.Handler("reports", h.Reports()), 3*time.Minute),
 	}
 	if metrics != nil {
+		h.Publication.Metrics = publication.NewMetrics(metrics.reg)
 		servers["metrics"] = newServer(c.MetricsListen, metrics.handler(ctx, h.Ready, servers), 10*time.Second)
 	}
 	if ctx.Err() != nil {

@@ -133,8 +133,8 @@ try {
     ]);
   }
   await ready(`${portal}/healthz`);
-  if (!published.portal || process.env.TEST_METRICS === "true") {
-    const scrape = await docker([
+  const scrapeMetrics = () =>
+    docker([
       ...compose,
       "exec",
       "-T",
@@ -143,7 +143,8 @@ try {
       "-e",
       "fetch('http://portal:9090/metrics').then(r => r.text()).then(console.log)",
     ]);
-    assert.match(scrape, /allure_hub_http_requests_total\{[^}]*server="portal"/);
+  if (!published.portal || process.env.TEST_METRICS === "true") {
+    assert.match(await scrapeMetrics(), /allure_hub_http_requests_total\{[^}]*server="portal"/);
     for (const origin of [portal, reports]) {
       assert.equal((await fetch(`${origin}/metrics`, { redirect: "manual" })).status, 404);
     }
@@ -496,6 +497,11 @@ try {
   assert.equal(gitlabRun.metadata.prUrl, `${gitHost}/group/sub/app/-/merge_requests/7`);
   assert.equal(gitlabRun.metadata.buildUrl, `${gitHost}/group/sub/app/-/pipelines/44`);
 
+  if (!published.portal) {
+    const scrape = await scrapeMetrics();
+    assert.match(scrape, /^allure_hub_publications_total 5$/m);
+    assert.match(scrape, /^allure_hub_upload_bytes_total\{type="report"\} [1-9]/m);
+  }
   await docker([...compose, "restart", "portal"]);
   await ready(`${portal}/healthz`);
   assert.equal((await fetch(`${reports}/${reportId}/awesome/index.html`)).status, 200);

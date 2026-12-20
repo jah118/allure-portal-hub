@@ -31,6 +31,7 @@ var ErrMissingEntrypoint = errors.New("completed report entrypoint is unavailabl
 type Service struct {
 	Store   *store.Store
 	Storage *storage.Client
+	Metrics *Metrics
 
 	// Uploads hold the lock shared and may run concurrently; completion, revocation and deletion hold it
 	// exclusively so they never race an upload.
@@ -93,7 +94,15 @@ func (s *Service) DeleteRun(ctx context.Context, r model.Run) error {
 
 // CompletePending replays a stored completion with the CI token, or with the management token when token
 // is empty, and marks the report ready once Storage serves it.
-func (s *Service) CompletePending(ctx context.Context, id, token string) (int, error) {
+func (s *Service) CompletePending(ctx context.Context, run model.Run, token string) (int, error) {
+	status, err := s.complete(ctx, run.ID, token)
+	if s.Metrics != nil {
+		s.Metrics.completion(run.CreatedAt, err)
+	}
+	return status, err
+}
+
+func (s *Service) complete(ctx context.Context, id, token string) (int, error) {
 	payload, err := s.Store.Completion(ctx, id)
 	if err != nil {
 		return 0, err

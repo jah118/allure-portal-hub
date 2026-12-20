@@ -229,7 +229,15 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		httpjson.Error(w, http.StatusConflict, msgImmutable)
 		return
 	}
-	// The project slug, not the client's repo field, is the Storage repository.
+	var created bool
+	if m := g.publication.Metrics; m != nil {
+		defer func() {
+			if !created {
+				m.DraftFailed()
+			}
+		}()
+	}
+	// Use the project slug as the Storage repository regardless of the client's repo field.
 	input := map[string]string{"repo": project.Slug, "branch": in.Branch, "reportUuid": in.ID, "reportName": in.Name}
 	var out any
 	status, err := g.storage.JSON(ctx, http.MethodPost, "/api/reports", p.token, input, &out)
@@ -249,6 +257,7 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		httpjson.Error(w, http.StatusInternalServerError, "cannot record report name")
 		return
 	}
+	created = true
 	httpjson.Write(w, http.StatusOK, out)
 }
 
@@ -350,7 +359,7 @@ func (g *Gateway) completeReport(w http.ResponseWriter, r *http.Request, p publi
 		httpjson.Error(w, http.StatusInternalServerError, "cannot record completion")
 		return
 	}
-	status, err := g.publication.CompletePending(ctx, run.ID, p.token)
+	status, err := g.publication.CompletePending(ctx, run, p.token)
 	if err != nil {
 		g.publication.RecordError(ctx, run.ID, publication.MsgCompletionFailed)
 		httpjson.StorageError(w, status, err)
