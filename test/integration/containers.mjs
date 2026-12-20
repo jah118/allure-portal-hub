@@ -115,7 +115,7 @@ const git = (method, body) => ({
 try {
   await writeFile(
     join(dir, "compose.env"),
-    `ADMIN_PASSWORD=${password}\nSTORAGE_BOOTSTRAP_TOKEN=${randomUUID()}\nSTORAGE_SIGNING_SECRET=${randomUUID()}\nBASE_URL=${portal}\nREPORT_BASE_URL=${publishingOrigin}\n`,
+    `ADMIN_PASSWORD=${password}\nSTORAGE_BOOTSTRAP_TOKEN=${randomUUID()}\nSTORAGE_SIGNING_SECRET=${randomUUID()}\nBASE_URL=${portal}\nREPORT_BASE_URL=${publishingOrigin}\nMETRICS_LISTEN=:9090\n`,
   );
   await writeFile(
     join(dir, "override.yaml"),
@@ -133,6 +133,21 @@ try {
     ]);
   }
   await ready(`${portal}/healthz`);
+  if (!published.portal || process.env.TEST_METRICS === "true") {
+    const scrape = await docker([
+      ...compose,
+      "exec",
+      "-T",
+      "storage",
+      "node",
+      "-e",
+      "fetch('http://portal:9090/metrics').then(r => r.text()).then(console.log)",
+    ]);
+    assert.match(scrape, /allure_hub_http_requests_total\{[^}]*server="portal"/);
+    for (const origin of [portal, reports]) {
+      assert.equal((await fetch(`${origin}/metrics`, { redirect: "manual" })).status, 404);
+    }
+  }
   const login = await fetch(`${portal}/login`, {
     method: "POST",
     headers: { Origin: portal, "Content-Type": "application/x-www-form-urlencoded" },

@@ -108,6 +108,48 @@ For the binary, `DATA_DIR` defaults to `data`, `STORAGE_URL` to `http://localhos
 and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its volume and service mappings;
 `STORAGE_URL` defaults to the bundled Storage and can point to [an external one](#use-an-external-storage).
 
+## Monitoring
+
+The portal's `/healthz` and the image's `-healthcheck` check SQLite and Storage.
+Set `METRICS_LISTEN` to enable a separate HTTP listener. It defaults to off.
+Keep this unauthenticated port private and out of public reverse proxies and ingress.
+
+| Path       | Purpose |
+| ---------- | ------- |
+| `/metrics` | Prometheus scrape endpoint, including Go, process and SQLite connection pool statistics |
+| `/livez`   | Returns 200 while the listener responds, even during a Storage outage |
+| `/readyz`  | Same checks as `/healthz`, returns 503 when a dependency is unavailable |
+
+Use `allure_hub_http_requests_total` by `server`, `method` and `code` for traffic and errors.
+`allure_hub_http_request_duration_seconds` and `allure_hub_http_requests_in_flight` track
+latency and concurrency by server (`portal` or `reports`). Monitoring requests are excluded.
+
+- **Compose** — Set `METRICS_LISTEN=:9090` in `.env` and run `docker compose up --build -d` for source builds.
+  If you pin `PORTAL_IMAGE`, [use a release](#use-released-images) with monitoring support.
+  With either bundled or external Storage, scrape `http://portal:9090/metrics` from
+  the same Compose network. No additional host port is published.
+- **Docker** — Add `-e METRICS_LISTEN=:9090` before the image in `docker run`.
+  For a collector on the host, also add `-p 127.0.0.1:9090:9090`.
+- **Standalone** — Set `METRICS_LISTEN=127.0.0.1:9090` in the binary's environment
+  and scrape `http://127.0.0.1:9090/metrics`.
+
+### Kubernetes
+
+The [example manifest](examples/kubernetes.yaml) runs one hub replica with a persistent
+volume and [external Storage](#use-an-external-storage). It requires a default StorageClass.
+
+1. Replace `allure-portal-hub:local` with a hub image built from this checkout accessible to your nodes.
+2. Create a Secret named `hub-config` with `ADMIN_PASSWORD`, `STORAGE_BOOTSTRAP_TOKEN`,
+   `STORAGE_URL`, `BASE_URL` and `REPORT_BASE_URL`. Keep the signing secret on Storage.
+3. Run `kubectl apply -f docs/examples/kubernetes.yaml` and `kubectl rollout status deployment/hub`.
+4. Route the two HTTPS hosts to Service `hub` on ports 8080 and 8081 respectively.
+   Scrape pods labeled `app=hub` on the named port `metrics` at `/metrics`.
+   Restrict pod port 9090 to monitoring and kubelet probes with your network policy.
+
+To check locally, run `kubectl port-forward deployment/hub 9090:9090` and open
+`http://127.0.0.1:9090/readyz`. Keep the replica count at one and use the Recreate
+strategy so two pods never write the same SQLite database.
+
 ## Accounts and tokens
 
 The bootstrap password creates only the first administrator. Edit existing accounts on the People page.

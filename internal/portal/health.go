@@ -8,8 +8,8 @@ import (
 	"allure-portal-hub/internal/httpjson"
 )
 
-// health reports whether the registry database and Storage both answer.
-func (p *Portal) health(w http.ResponseWriter, r *http.Request) {
+// Health reports whether the registry database and Storage both answer.
+func (p *Portal) Health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if p.store.DB.PingContext(ctx) != nil {
