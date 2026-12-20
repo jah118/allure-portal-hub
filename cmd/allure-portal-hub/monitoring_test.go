@@ -63,7 +63,7 @@ func TestMonitoring(t *testing.T) {
 	}))
 	for _, failure = range []error{nil, context.DeadlineExceeded, context.Canceled, errors.New("offline")} {
 		res, err := transport.RoundTrip(httptest.NewRequest("GET", "/private-project", nil))
-		if err != failure || (err == nil && res.StatusCode != 503) {
+		if !errors.Is(err, failure) || (err == nil && res.StatusCode != 503) {
 			t.Fatalf("transport changed response: %v %v", res, err)
 		}
 	}
