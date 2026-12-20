@@ -35,10 +35,8 @@ func unlocked() func() {
 // shared asset, whose content may never change once uploaded.
 func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, draft bool) {
 	var success bool
-	if m := g.publication.Metrics; m != nil {
-		finish := m.BeginUpload(draft)
-		defer func() { finish(success, r.ContentLength) }()
-	}
+	finish := g.publication.Metrics.BeginUpload(draft)
+	defer func() { finish(success, r.ContentLength) }()
 	paths := r.URL.Query()["path"]
 	if len(paths) != 1 || !validPath(paths[0]) {
 		httpjson.Error(w, http.StatusBadRequest, "one safe relative path is required")

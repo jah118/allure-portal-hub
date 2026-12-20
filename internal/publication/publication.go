@@ -96,9 +96,7 @@ func (s *Service) DeleteRun(ctx context.Context, r model.Run) error {
 // is empty, and marks the report ready once Storage serves it.
 func (s *Service) CompletePending(ctx context.Context, run model.Run, token string) (int, error) {
 	status, err := s.complete(ctx, run.ID, token)
-	if s.Metrics != nil {
-		s.Metrics.completion(run.CreatedAt, err)
-	}
+	s.Metrics.completion(run.CreatedAt, err)
 	return status, err
 }
 
