@@ -2,6 +2,7 @@ package portal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +24,7 @@ func TestLoginLimits(t *testing.T) {
 	t.Run("account rolling window", func(t *testing.T) {
 		p := &Portal{}
 		now := time.Unix(100, 0)
-		for i := 0; i < accountLoginsPerMinute; i++ {
+		for range accountLoginsPerMinute {
 			if !p.allowLogin("owner", now) {
 				t.Fatal("initial account attempt rejected")
 			}
@@ -44,7 +45,7 @@ func TestLoginLimits(t *testing.T) {
 	t.Run("global budget", func(t *testing.T) {
 		p := &Portal{}
 		now := time.Now()
-		for i := 0; i < loginsPerMinute; i++ {
+		for i := range loginsPerMinute {
 			if !p.allowLogin(fmt.Sprint(i), now) {
 				t.Fatalf("global limit rejected attempt %d", i)
 			}
@@ -62,7 +63,7 @@ func TestLoginLimits(t *testing.T) {
 		p := &Portal{}
 		var admitted atomic.Int32
 		var group sync.WaitGroup
-		for i := 0; i < 100; i++ {
+		for i := range 100 {
 			group.Add(1)
 			go func() {
 				defer group.Done()
@@ -105,7 +106,7 @@ func TestLoginRotatesPresentedSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.DB.Close() })
+	t.Cleanup(func() { _ = s.DB.Close() })
 	password := "a long account password"
 	hash, err := auth.Password(password)
 	if err != nil {
@@ -130,7 +131,7 @@ func TestLoginRotatesPresentedSession(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin" {
 		t.Fatalf("login failed: %d %s", w.Code, w.Body)
 	}
-	if _, err = s.Session(ctx, auth.Hash("previous")); err != store.ErrNotFound {
+	if _, err = s.Session(ctx, auth.Hash("previous")); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("presented session survived login: %v", err)
 	}
 	cookies := w.Result().Cookies()
@@ -185,7 +186,7 @@ func TestCrossOriginStateChangesRejected(t *testing.T) {
 
 func TestLoginRateLimitShowsSignInPage(t *testing.T) {
 	p := &Portal{config: &config.Config{}}
-	for i := 0; i < accountLoginsPerMinute; i++ {
+	for range accountLoginsPerMinute {
 		p.allowLogin("owner", time.Now())
 		p.finishLogin()
 	}

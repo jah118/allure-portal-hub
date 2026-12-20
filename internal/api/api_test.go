@@ -6,7 +6,7 @@ import (
 )
 
 func TestSpecIsValid(t *testing.T) {
-	spec, err := GetSwagger()
+	spec, err := GetSpec()
 	if err != nil {
 		t.Fatal(err)
 	}

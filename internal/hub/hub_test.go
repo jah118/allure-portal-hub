@@ -97,7 +97,7 @@ func (f *fakeStorage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.completed, id)
 		httpjson.Write(w, 200, map[string]bool{"deleted": true})
 	default:
-		id := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+		id, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		if f.completed[id] || f.files["/api/reports/"+id+"/files?path=index.html"] != "" || f.files["/api/reports/"+id+"/files?path=awesome%2Findex.html"] != "" {
 			http.Redirect(w, r, "/"+id+"/awesome/index.html", http.StatusFound)
 		} else {
@@ -112,7 +112,7 @@ func testHub(t *testing.T) (*Hub, *fakeStorage, model.User) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.DB.Close() })
+	t.Cleanup(func() { _ = s.DB.Close() })
 	f := &fakeStorage{completed: map[string]bool{}, files: map[string]string{}, repo: map[string]string{}}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
@@ -342,7 +342,7 @@ func TestProjectDeletionRecoveryAndDraftCleanup(t *testing.T) {
 	if err := h.Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Store.Project(ctx, "one"); err != store.ErrNotFound {
+	if _, err := h.Store.Project(ctx, "one"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("project remains: %v", err)
 	}
 	two := credential(t, h, "two")

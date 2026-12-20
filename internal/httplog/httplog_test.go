@@ -18,7 +18,7 @@ func TestHandlerLogsStatusAndAddedAttributes(t *testing.T) {
 	h := Handler("portal", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		Add(r, "user", "owner")
 		w.WriteHeader(http.StatusTeapot)
-		w.Write([]byte("hello"))
+		_, _ = w.Write([]byte("hello"))
 	}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/admin?secret=x", nil))
 

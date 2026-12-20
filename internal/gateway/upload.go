@@ -120,7 +120,7 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, dr
 			}
 		}
 		if err = g.store.Touch(ctx, id); err != nil {
-			res.Body.Close() // response discarded; its close error changes nothing
+			_ = res.Body.Close() // response discarded; its close error changes nothing
 			httpjson.Error(w, http.StatusInternalServerError, "cannot record upload")
 			return
 		}

@@ -168,7 +168,7 @@ func TestSlowOpenProjectFormDoesNotHoldPublishingLock(t *testing.T) {
 	if _, err := send.Write([]byte("slug=slow&defaultBranch=main")); err != nil {
 		t.Fatal(err)
 	}
-	send.Close()
+	_ = send.Close()
 	<-done
 	if w.Code != http.StatusOK {
 		t.Fatalf("slow open form: %d %s", w.Code, w.Body)

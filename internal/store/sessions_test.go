@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -36,10 +37,10 @@ func TestLoginRejectsStaleCredentials(t *testing.T) {
 			if err = s.SaveUser(ctx, updated, false); err != nil {
 				t.Fatal(err)
 			}
-			if err = s.AddAuthenticatedSession(ctx, "stale", checked, "csrf", "", time.Now().Add(time.Hour)); err != ErrNotFound {
+			if err = s.AddAuthenticatedSession(ctx, "stale", checked, "csrf", "", time.Now().Add(time.Hour)); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("login with stale %s: %v", change, err)
 			}
-			if _, err = s.Session(ctx, "stale"); err != ErrNotFound {
+			if _, err = s.Session(ctx, "stale"); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("stale credentials created a session: %v", err)
 			}
 		})
@@ -65,7 +66,7 @@ func TestLoginRotatesPresentedSessionAndExpires(t *testing.T) {
 	if err = s.AddAuthenticatedSession(ctx, "new", u, "new-csrf", "old", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Session(ctx, "old"); err != ErrNotFound {
+	if _, err = s.Session(ctx, "old"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("presented session survived sign-in: %v", err)
 	}
 	for _, hash := range []string{"new", "other-device"} {
@@ -76,7 +77,7 @@ func TestLoginRotatesPresentedSessionAndExpires(t *testing.T) {
 	if _, err = s.DB.ExecContext(ctx, `UPDATE sessions SET expires_at=? WHERE hash='new'`, time.Now().Add(-time.Second).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Session(ctx, "new"); err != ErrNotFound {
+	if _, err = s.Session(ctx, "new"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired session accepted: %v", err)
 	}
 }

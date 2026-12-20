@@ -24,15 +24,10 @@ func (p *Portal) issueToken(ctx context.Context, user model.User, slug, name str
 	if strings.TrimSpace(name) == "" || len(name) > maxTokenNameBytes {
 		return project, "", model.Token{}, fail(http.StatusBadRequest, "token name must contain 1–100 bytes")
 	}
-	secret, err := p.storage.MintToken(ctx)
-	if err != nil {
-		return project, "", model.Token{}, storageFailed(err)
-	}
-	token, err := p.store.AddToken(ctx, project.Slug, name, auth.Hash(secret))
-	if err != nil {
-		return project, "", model.Token{}, fail(http.StatusInternalServerError, msgSaveToken)
-	}
-	return project, secret, token, nil
+	secret, token, err := p.mintToken(ctx, func(hash string) (model.Token, error) {
+		return p.store.AddToken(ctx, project.Slug, name, hash)
+	})
+	return project, secret, token, err
 }
 
 // replaceToken gives an existing credential a new secret; the old secret stops working.
@@ -48,15 +43,23 @@ func (p *Portal) replaceToken(ctx context.Context, user model.User, slug, id str
 	if !slices.ContainsFunc(tokens, func(t model.Token) bool { return t.ID == id }) {
 		return project, "", model.Token{}, fail(http.StatusNotFound, "token not found")
 	}
+	secret, token, err := p.mintToken(ctx, func(hash string) (model.Token, error) {
+		return p.store.RotateToken(ctx, project.Slug, id, hash)
+	})
+	return project, secret, token, err
+}
+
+// mintToken creates a Storage secret and saves only its hash.
+func (p *Portal) mintToken(ctx context.Context, save func(hash string) (model.Token, error)) (string, model.Token, error) {
 	secret, err := p.storage.MintToken(ctx)
 	if err != nil {
-		return project, "", model.Token{}, storageFailed(err)
+		return "", model.Token{}, storageFailed(err)
 	}
-	token, err := p.store.RotateToken(ctx, project.Slug, id, auth.Hash(secret))
+	token, err := save(auth.Hash(secret))
 	if err != nil {
-		return project, "", model.Token{}, fail(http.StatusInternalServerError, msgSaveToken)
+		return "", model.Token{}, fail(http.StatusInternalServerError, msgSaveToken)
 	}
-	return project, secret, token, nil
+	return secret, token, nil
 }
 
 func (p *Portal) removeToken(ctx context.Context, user model.User, slug, id string) error {

@@ -151,3 +151,21 @@ func TestUpdateProjectAPI(t *testing.T) {
 	rejected(t, "duplicate create", do("POST", "/api/v1/admin/projects", "csrf", `{"slug":"one","name":"One"}`), http.StatusConflict, "already in use")
 	rejected(t, "delete unknown project", do("DELETE", "/api/v1/admin/projects/missing", "csrf"), http.StatusNotFound, "")
 }
+
+func TestListProjectsHidesDeletingProjects(t *testing.T) {
+	h, _, _ := testHub(t)
+	ctx := context.Background()
+	projects, err := h.Store.Projects(ctx)
+	if err != nil || len(projects) == 0 {
+		t.Fatal("fixture has no projects", err)
+	}
+	for _, p := range projects {
+		if err = h.Store.MarkProjectDeleting(ctx, p.Slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An empty list must stay a JSON array for API clients.
+	if w := request(h.Portal(), "GET", "/api/v1/projects", "", nil); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("list projects: %d %s", w.Code, w.Body)
+	}
+}

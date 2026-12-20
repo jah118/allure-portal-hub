@@ -20,7 +20,7 @@ func (p *Portal) homePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query().Get("q")
-	cards := []projectCard{}
+	var cards []projectCard
 	for _, project := range projects {
 		if project.Deleting || !strings.Contains(strings.ToLower(project.Name+" "+project.Slug), strings.ToLower(q)) {
 			continue

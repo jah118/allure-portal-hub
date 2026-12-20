@@ -21,7 +21,7 @@ var (
 
 // mustSpec returns the contract embedded by oapi-codegen as JSON.
 func mustSpec() []byte {
-	spec, err := api.GetSwagger()
+	spec, err := api.GetSpec()
 	if err != nil {
 		panic(err)
 	}
@@ -33,7 +33,7 @@ func mustSpec() []byte {
 }
 
 // openAPI serves the spec with this deployment's portal and report origins as its servers.
-func (p *Portal) openAPI(w http.ResponseWriter, r *http.Request) {
+func (p *Portal) openAPI(w http.ResponseWriter, _ *http.Request) {
 	portal, _ := json.Marshal(p.config.BaseURL)
 	reports, _ := json.Marshal(p.config.ReportBaseURL)
 	spec := strings.NewReplacer(
@@ -44,7 +44,7 @@ func (p *Portal) openAPI(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(spec))
 }
 
-func docsPage(w http.ResponseWriter, r *http.Request) {
+func docsPage(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Security-Policy", docsCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(docsHTML)
