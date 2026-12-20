@@ -285,6 +285,10 @@ textarea {
   min-height: 76px;
   margin-top: 20px;
 }
+/* The last project card can disappear after deletion polling. */
+.grid > .card ~ .empty {
+  display: none;
+}
 .empty {
   padding: 45px;
   text-align: center;
@@ -654,6 +658,7 @@ h1,
 .card h2,
 .card .mono,
 .eyebrow,
+details.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;
 }

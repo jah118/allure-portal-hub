@@ -32,9 +32,8 @@
       {{- end}}
     </div>
   </article>
-  {{- else}}
-  <p class="empty">Create your first project to get started.</p>
   {{- end}}
+  <p class="empty" role="status">No projects to manage yet. Select New project to get started.</p>
 </div>
 
 {{- if and .Session.User.IsAdmin .AutoCreateProjects}}
