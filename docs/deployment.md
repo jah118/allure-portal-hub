@@ -112,7 +112,7 @@ and `LISTEN` / `REPORT_LISTEN` to `:8080` / `:8081`. Compose fixes these to its 
 
 The portal's `/healthz` and the image's `-healthcheck` check SQLite and Storage.
 Set `METRICS_LISTEN` to enable a separate HTTP listener. It defaults to off.
-Keep this unauthenticated port private and out of public reverse proxies and ingress.
+Keep this unauthenticated port private and out of public reverse proxies.
 
 | Path       | Purpose |
 | ---------- | ------- |
@@ -132,23 +132,6 @@ latency and concurrency by server (`portal` or `reports`). Monitoring requests a
   For a collector on the host, also add `-p 127.0.0.1:9090:9090`.
 - **Standalone** — Set `METRICS_LISTEN=127.0.0.1:9090` in the binary's environment
   and scrape `http://127.0.0.1:9090/metrics`.
-
-### Kubernetes
-
-The [example manifest](examples/kubernetes.yaml) runs one hub replica with a persistent
-volume and [external Storage](#use-an-external-storage). It requires a default StorageClass.
-
-1. Replace `allure-portal-hub:local` with a hub image built from this checkout accessible to your nodes.
-2. Create a Secret named `hub-config` with `ADMIN_PASSWORD`, `STORAGE_BOOTSTRAP_TOKEN`,
-   `STORAGE_URL`, `BASE_URL` and `REPORT_BASE_URL`. Keep the signing secret on Storage.
-3. Run `kubectl apply -f docs/examples/kubernetes.yaml` and `kubectl rollout status deployment/hub`.
-4. Route the two HTTPS hosts to Service `hub` on ports 8080 and 8081 respectively.
-   Scrape pods labeled `app=hub` on the named port `metrics` at `/metrics`.
-   Restrict pod port 9090 to monitoring and kubelet probes with your network policy.
-
-To check locally, run `kubectl port-forward deployment/hub 9090:9090` and open
-`http://127.0.0.1:9090/readyz`. Keep the replica count at one and use the Recreate
-strategy so two pods never write the same SQLite database.
 
 ## Accounts and tokens
 
