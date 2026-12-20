@@ -33,7 +33,7 @@ func New(c *config.Config, svc *publication.Service) (*Gateway, error) {
 		store:       svc.Store,
 		storage:     svc.Storage,
 		publication: svc,
-		proxy:       newProxy(target),
+		proxy:       newProxy(target, svc.Storage.HTTP.Transport),
 	}, nil
 }
 

@@ -15,8 +15,9 @@ const msgNotFound = "not found"
 
 // newProxy forwards public report reads to Storage without browser credentials and without letting
 // Storage set cookies or CORS grants on the report origin.
-func newProxy(target *url.URL) *httputil.ReverseProxy {
+func newProxy(target *url.URL, transport http.RoundTripper) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
+		Transport: transport,
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.SetURL(target)
 			for _, h := range []string{"Authorization", "Cookie", "Origin", "Referer"} {

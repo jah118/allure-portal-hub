@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/base64"
+	"context"
 	"errors"
 	"flag"
 	"log/slog"
@@ -97,18 +97,7 @@ func TestRunRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
-// TestRunStopsWhenAListenerFails starts the whole service and checks it shuts down cleanly when one origin cannot listen.
-func TestRunStopsWhenAListenerFails(t *testing.T) {
-	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/token" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"url":"http://reports.test"}`))
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"ars1.` + payload + `.signature"}`))
-	}))
-	defer storage.Close()
+func TestRunRejectsBusyPortBeforeTouchingData(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -116,14 +105,14 @@ func TestRunStopsWhenAListenerFails(t *testing.T) {
 	defer busy.Close()
 
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "upload-stale")
-	if err = os.WriteFile(stale, []byte("partial"), 0o600); err != nil {
+	active := filepath.Join(dir, "upload-active")
+	if err = os.WriteFile(active, []byte("partial"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for key, value := range map[string]string{
 		"DATA_DIR": dir, "LISTEN": "127.0.0.1:0", "REPORT_LISTEN": busy.Addr().String(), "METRICS_LISTEN": "",
 		"BASE_URL": "http://portal.test", "REPORT_BASE_URL": "http://reports.test",
-		"STORAGE_URL": storage.URL, "STORAGE_BOOTSTRAP_TOKEN": strings.Repeat("b", 32),
+		"STORAGE_URL": "http://storage.test", "STORAGE_BOOTSTRAP_TOKEN": strings.Repeat("b", 32),
 		"ADMIN_PASSWORD": "correct horse battery staple", "LOG_FORMAT": "text", "LOG_LEVEL": "error",
 	} {
 		t.Setenv(key, value)
@@ -143,11 +132,25 @@ func TestRunStopsWhenAListenerFails(t *testing.T) {
 	if !errors.As(err, &listenErr) || listenErr.Op != "listen" || listenErr.Addr.String() != busy.Addr().String() {
 		t.Fatalf("run did not stop on the report listener: %v", err)
 	}
-	if _, statErr := os.Stat(stale); !os.IsNotExist(statErr) {
-		t.Fatalf("stale upload spool survived startup: %v", statErr)
+	if _, statErr := os.Stat(active); statErr != nil {
+		t.Fatalf("removed another instance's upload: %v", statErr)
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, "portal.sqlite")); statErr != nil {
-		t.Fatalf("database was not created: %v", statErr)
+	if _, statErr := os.Stat(filepath.Join(dir, "portal.sqlite")); !os.IsNotExist(statErr) {
+		t.Fatalf("unexpected database: %v", statErr)
+	}
+}
+
+func TestPrepareDataDir(t *testing.T) {
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "upload-stale")
+	if err := os.WriteFile(stale, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareDataDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("stale upload survived: %v", err)
 	}
 }
 
@@ -159,5 +162,55 @@ func TestNewLoggerFormats(t *testing.T) {
 	c.LogFormat = "text"
 	if _, ok := newLogger(c).Handler().(*slog.TextHandler); !ok {
 		t.Fatal("text logger is not text")
+	}
+}
+
+func TestShutdownDrainsBothOriginsTogether(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	servers := map[string]*http.Server{}
+	started := make(chan struct{}, 2)
+	draining := make(chan struct{}, 2)
+	release := make(chan struct{})
+	results := make(chan error, 2)
+	for _, name := range []string{"portal", "reports"} {
+		ts := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		}))
+		t.Cleanup(ts.Close)
+		servers[name] = ts.Config
+		ts.Config.RegisterOnShutdown(func() { draining <- struct{}{} })
+		go func() {
+			resp, err := ts.Client().Get(ts.URL)
+			if err == nil {
+				resp.Body.Close()
+			}
+			results <- err
+		}()
+	}
+	waitBoth := func(ch chan struct{}) {
+		t.Helper()
+		for range 2 {
+			select {
+			case <-ch:
+			case <-ctx.Done():
+				t.Fatal("both origins must start draining before either finishes")
+			}
+		}
+	}
+	waitBoth(started)
+	done := make(chan struct{})
+	go func() { shutdownServers(ctx, servers); close(done) }()
+	waitBoth(draining)
+	close(release)
+	<-done
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
 	}
 }

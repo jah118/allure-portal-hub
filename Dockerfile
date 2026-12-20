@@ -19,10 +19,12 @@ COPY internal/ internal/
 
 ARG TARGETOS
 ARG TARGETARCH
+ARG HUB_VERSION=dev
+ARG HUB_REVISION=unknown
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -buildvcs=false -mod=readonly -trimpath -ldflags="-s -w" -o /out/allure-portal-hub ./cmd/allure-portal-hub \
+    go build -buildvcs=false -mod=readonly -trimpath -ldflags="-s -w -X main.version=$HUB_VERSION -X main.revision=$HUB_REVISION" -o /out/allure-portal-hub ./cmd/allure-portal-hub \
  && install -d -m 0700 /out/data
 
 FROM ${BASE_IMAGE}
