@@ -44,7 +44,7 @@ func TestQueuedManagementRevalidatesSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer s.DB.Close()
+			defer func() { _ = s.DB.Close() }()
 			user := model.User{ID: model.ID(), Username: "admin", PasswordHash: "existing hash", Role: model.RoleAdmin, Enabled: true}
 			other := model.User{ID: model.ID(), Username: "other", PasswordHash: "existing hash", Role: model.RoleAdmin, Enabled: true}
 			for _, u := range []model.User{user, other} {

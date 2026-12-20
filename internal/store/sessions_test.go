@@ -18,7 +18,7 @@ func TestLoginRejectsStaleCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer s.DB.Close()
+			defer func() { _ = s.DB.Close() }()
 			checked := model.User{ID: model.ID(), Username: "person", PasswordHash: "checked-password-hash", Role: model.RoleDeveloper, Enabled: true}
 			if err = s.SaveUser(ctx, checked, true); err != nil {
 				t.Fatal(err)
@@ -53,7 +53,7 @@ func TestLoginRotatesPresentedSessionAndExpires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	u := model.User{ID: model.ID(), Username: "person", PasswordHash: "password-hash", Role: model.RoleDeveloper, Enabled: true}
 	if err = s.SaveUser(ctx, u, true); err != nil {
 		t.Fatal(err)

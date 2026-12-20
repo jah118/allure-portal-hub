@@ -52,7 +52,7 @@ func (s *Store) SaveUser(ctx context.Context, u model.User, create bool) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	var role string
 	var enabled bool
 	if err = tx.QueryRowContext(ctx, `SELECT role,enabled FROM users WHERE id=?`, u.ID).Scan(&role, &enabled); err != nil {

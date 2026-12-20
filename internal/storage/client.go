@@ -63,7 +63,7 @@ func (c *Client) JSON(ctx context.Context, method, path, token string, input, ou
 	if err != nil {
 		return 0, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 		return res.StatusCode, fmt.Errorf("storage returned HTTP %d", res.StatusCode)
@@ -116,7 +116,7 @@ func (c *Client) Probe(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	switch res.StatusCode {
 	case http.StatusNotFound:

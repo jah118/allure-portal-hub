@@ -14,7 +14,7 @@ func TestBootstrapPasswordPolicyOnlyAppliesToNewAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	for _, password := range []string{"", "old-password", "界界界界"} {
 		if err = s.Bootstrap(ctx, "admin", password); err == nil {
 			t.Fatal("bootstrap accepted a password below the new minimum")

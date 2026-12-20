@@ -74,7 +74,7 @@ func TestHealthcheckInProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dead.Close()
+	defer func() { _ = dead.Close() }()
 	go func() {
 		for {
 			conn, err := dead.Accept()
@@ -102,7 +102,7 @@ func TestRunRejectsBusyPortBeforeTouchingData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer busy.Close()
+	defer func() { _ = busy.Close() }()
 
 	dir := t.TempDir()
 	active := filepath.Join(dir, "upload-active")

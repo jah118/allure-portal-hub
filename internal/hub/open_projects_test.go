@@ -228,8 +228,12 @@ func TestSharedTokenCreatesProjects(t *testing.T) {
 		if code := newReport(shared, tc.id, tc.repo); code != 200 {
 			t.Fatalf("long repository %d bytes: %d", len(tc.repo), code)
 		}
-		if p, err := h.Store.Project(ctx, tc.name[:63]); err != nil || p.Name != tc.name {
-			t.Fatalf("project for %d-byte repository: %q %v", len(tc.repo), p.Name, err)
+		p, err := h.Store.Project(ctx, tc.name[:63])
+		if err != nil {
+			t.Fatalf("project for %d-byte repository: %v", len(tc.repo), err)
+		}
+		if p.Name != tc.name {
+			t.Fatalf("project for %d-byte repository: %q", len(tc.repo), p.Name)
 		}
 	}
 	// Project tokens stay scoped.

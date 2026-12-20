@@ -20,7 +20,7 @@ func (s *Store) AddAuthenticatedSession(ctx context.Context, hash string, user m
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	// OWASP session revocation: a concurrent password reset or disable must win over an in-flight login.
 	if err = changed(tx.ExecContext(ctx,
 		`INSERT INTO sessions(hash,user_id,csrf,expires_at)

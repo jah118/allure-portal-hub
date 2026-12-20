@@ -75,7 +75,7 @@ func (s *Store) FinishProjectDelete(ctx context.Context, slug string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	if _, err = tx.ExecContext(ctx,
 		`INSERT INTO report_tombstones(id) SELECT id FROM reports WHERE project_slug=? ON CONFLICT(id) DO NOTHING`,
 		slug); err != nil {
