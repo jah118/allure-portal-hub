@@ -53,7 +53,7 @@ func TestSlowUploadDoesNotHoldPublishingLock(t *testing.T) {
 		if _, err := send.Write([]byte("cd")); err != nil {
 			t.Fatal(err)
 		}
-		send.Close()
+		_ = send.Close()
 		<-done
 		return w.Code
 	}

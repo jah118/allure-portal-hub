@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -21,13 +22,8 @@ func (p *Portal) listProjects(w http.ResponseWriter, r *http.Request) {
 		httpjson.Error(w, http.StatusInternalServerError, "cannot list projects")
 		return
 	}
-	visible := []model.Project{}
-	for _, project := range projects {
-		if !project.Deleting {
-			visible = append(visible, project)
-		}
-	}
-	httpjson.Write(w, http.StatusOK, visible)
+	// Projects returns a non-nil slice, so an empty list still encodes as [].
+	httpjson.Write(w, http.StatusOK, slices.DeleteFunc(projects, func(p model.Project) bool { return p.Deleting }))
 }
 
 // visibleProject hides projects being deleted from everyone except the people managing them.

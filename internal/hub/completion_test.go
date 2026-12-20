@@ -73,8 +73,8 @@ func TestCompletionResponseLostAfterNativeCommit(t *testing.T) {
 	h.Storage.HTTP.Transport = completionTransport(func(r *http.Request) (*http.Response, error) {
 		res, err := original.RoundTrip(r)
 		if err == nil && r.URL.Path == "/api/reports/lost-response/complete" {
-			io.Copy(io.Discard, res.Body)
-			res.Body.Close()
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
 			return nil, errors.New("response lost after commit")
 		}
 		return res, err

@@ -40,7 +40,9 @@ func TestOldPasswordHashesKeepWorkingAfterMigration(t *testing.T) {
 		"pbkdf2-sha256$"+hash, "pbkdf2-sha256$600000$"+hash); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err := Open(ctx, filename)
 	if err != nil {
 		t.Fatal(err)
@@ -76,8 +78,10 @@ INSERT INTO projects VALUES('sample','Sample','','main','owner',1,0,1);
 INSERT INTO reports(id,project_slug,branch,name,state,created_at,updated_at) VALUES('report-one','sample','main','Existing report','draft',10,20);`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
-	for i := 0; i < 2; i++ {
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
 		s, err := Open(ctx, filename)
 		if err != nil {
 			t.Fatal(err)
@@ -107,6 +111,8 @@ INSERT INTO reports(id,project_slug,branch,name,state,created_at,updated_at) VAL
 		if err := s.PublicationError(ctx, r.ID, "Safe diagnostic"); err != nil {
 			t.Fatal(err)
 		}
-		s.DB.Close()
+		if err := s.DB.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

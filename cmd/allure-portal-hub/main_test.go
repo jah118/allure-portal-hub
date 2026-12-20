@@ -81,7 +81,7 @@ func TestHealthcheckInProcess(t *testing.T) {
 			if err != nil {
 				return
 			}
-			conn.Close()
+			_ = conn.Close()
 		}
 	}()
 	t.Setenv("LISTEN", dead.Addr().String())
@@ -187,7 +187,7 @@ func TestShutdownDrainsBothOriginsTogether(t *testing.T) {
 		go func() {
 			resp, err := ts.Client().Get(ts.URL)
 			if err == nil {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 			}
 			results <- err
 		}()

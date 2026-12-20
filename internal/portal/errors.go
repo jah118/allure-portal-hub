@@ -34,8 +34,7 @@ func storageFailed(err error) error {
 
 // errorStatus unpacks an operation error; anything that is not an apiError is an internal error.
 func errorStatus(err error) (int, string) {
-	var e *apiError
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*apiError](err); ok {
 		return e.status, e.msg
 	}
 	slog.Error("management operation failed", "error", err)

@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -84,7 +85,7 @@ func TestRotateProjectToken(t *testing.T) {
 	if rotated.Token == "" || rotated.Token == old || rotated.Credential.ID != credential.ID || rotated.Credential.Name != credential.Name || rotated.Credential.LastUsedAt != 0 {
 		t.Fatalf("rotation changed identity or reused secret: %+v", rotated.Credential)
 	}
-	if _, err := h.Store.TokenProject(ctx, auth.Hash(old)); err != store.ErrNotFound {
+	if _, err := h.Store.TokenProject(ctx, auth.Hash(old)); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("old token still valid", err)
 	}
 	if project, err := h.Store.TokenProject(ctx, auth.Hash(rotated.Token)); err != nil || project.Slug != "one" {

@@ -17,7 +17,7 @@ func TestEmptyRawUploadSendsExplicitContentLength(t *testing.T) {
 	}
 	seen := make(chan observed, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body)
 		seen <- observed{r.Header.Get("Content-Length"), r.ContentLength, r.TransferEncoding}
 		w.WriteHeader(200)
 	}))
@@ -27,7 +27,7 @@ func TestEmptyRawUploadSendsExplicitContentLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	request := <-seen
 	if request.header != "0" || request.length != 0 || len(request.transfer) != 0 {
 		t.Fatalf("empty upload must have Content-Length: 0, got header=%q length=%d transfer=%v", request.header, request.length, request.transfer)

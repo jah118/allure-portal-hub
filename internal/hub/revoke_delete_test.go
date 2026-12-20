@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,7 +86,7 @@ func TestRevokeTokenAPI(t *testing.T) {
 	if w := do("DELETE", path, "csrf"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"revoked":true`) {
 		t.Fatalf("revoke: %d %s", w.Code, w.Body)
 	}
-	if _, err := h.Store.TokenProject(ctx, auth.Hash(secret)); err != store.ErrNotFound {
+	if _, err := h.Store.TokenProject(ctx, auth.Hash(secret)); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("revoked token still resolves:", err)
 	}
 	if w := request(h.Reports(), "GET", "/api/history", secret, nil); w.Code != http.StatusUnauthorized {

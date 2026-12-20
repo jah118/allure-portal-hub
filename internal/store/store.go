@@ -57,6 +57,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	// Do not Close p: it would close db, which the store keeps using.
 	_, err = p.Up(ctx)
 	return err
 }
