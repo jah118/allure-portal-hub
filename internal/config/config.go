@@ -1,3 +1,4 @@
+// Package config loads the hub settings from environment variables.
 package config
 
 import (
