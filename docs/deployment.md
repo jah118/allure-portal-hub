@@ -137,6 +137,22 @@ The hub reserves all configured ports before opening the database. On shutdown i
 new portal and report requests and drains both origins together within `SHUTDOWN_TIMEOUT`.
 The monitoring listener stays available while requests drain.
 
+### Publication and upload metrics
+
+| Metric | What it measures |
+| ------ | ---------------- |
+| `allure_hub_publications_total` | Reports that became ready, including background recovery. Repeating completion for a ready report does not count again. |
+| `allure_hub_publication_duration_seconds` | Whole seconds from first reservation to ready, including retries and downtime. |
+| `allure_hub_publication_errors_total` | Failed attempts by `stage` (`draft`, `upload`, `complete`). A report can fail several times before succeeding. |
+| `allure_hub_uploads_total` | Authenticated upload attempts by `type` (`report` or `asset`) and `result` (`success` or `error`). |
+| `allure_hub_uploads_in_flight` | Concurrent uploads by type, including files still arriving. |
+| `allure_hub_upload_bytes_total`, `allure_hub_upload_size_bytes` | Total bytes and file size distribution by type for successful uploads. Repeated uploads count toward traffic. |
+| `allure_hub_projects` | Registered projects, including disabled projects. |
+| `allure_hub_reports` | Active reports by `state` (`draft`, `completing`, `ready`, `failed`, `deleting`). Expired and deleted reports are excluded. |
+
+Project and report counts refresh at the start of each repair pass (every minute by default).
+Counters and histograms reset on restart. Metrics cover the whole hub without identifying projects or reports.
+
 ### Enable monitoring
 
 - **Compose** — Set `METRICS_LISTEN=:9090` in `.env` and run `docker compose up --build -d` for source builds.

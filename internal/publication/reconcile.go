@@ -24,6 +24,9 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.Metrics != nil {
+		s.Metrics.snapshot(len(projects), runs)
+	}
 	var work []func(context.Context) error
 	for _, p := range projects {
 		work = append(work, func(ctx context.Context) error { return s.syncMainBranch(ctx, p.Slug) })
@@ -110,7 +113,7 @@ func (s *Service) reconcileRun(ctx context.Context, snapshot model.Run) error {
 		return s.DeleteRun(ctx, r)
 	}
 	if r.State == model.StateCompleting {
-		status, err := s.CompletePending(ctx, r.ID, "")
+		status, err := s.CompletePending(ctx, r, "")
 		if err != nil && stale && (status == http.StatusNotFound || errors.Is(err, ErrMissingEntrypoint)) {
 			return s.DeleteRun(ctx, r)
 		}

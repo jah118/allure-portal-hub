@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,6 +14,7 @@ import (
 // while the body arrived (here: the token was revoked) must still be honored.
 func TestSlowUploadDoesNotHoldPublishingLock(t *testing.T) {
 	h, _, _ := testHub(t)
+	scrape := publicationScrape(h)
 	token := credential(t, h, "one")
 	create(t, h, token, "slow-upload")
 
@@ -29,6 +31,9 @@ func TestSlowUploadDoesNotHoldPublishingLock(t *testing.T) {
 		}()
 		if _, err := send.Write([]byte("ab")); err != nil { // the handler is now reading the body
 			t.Fatal(err)
+		}
+		if !strings.Contains(scrape(), `allure_hub_uploads_in_flight{type="report"} 1`) {
+			t.Error("staged upload missing from in-flight gauge")
 		}
 		locked := make(chan struct{})
 		go func() {
@@ -57,5 +62,8 @@ func TestSlowUploadDoesNotHoldPublishingLock(t *testing.T) {
 	}
 	if code := upload(true); code != http.StatusUnauthorized {
 		t.Fatalf("upload finished after its token was revoked: %d", code)
+	}
+	if !strings.Contains(scrape(), `allure_hub_uploads_in_flight{type="report"} 0`) {
+		t.Error("revoked upload left in-flight gauge set")
 	}
 }

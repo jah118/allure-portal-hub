@@ -34,6 +34,11 @@ func unlocked() func() {
 // upload stages one file and forwards it to Storage. A file that is not part of a draft is a
 // shared asset, whose content may never change once uploaded.
 func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, draft bool) {
+	var success bool
+	if m := g.publication.Metrics; m != nil {
+		finish := m.BeginUpload(draft)
+		defer func() { finish(success, r.ContentLength) }()
+	}
 	paths := r.URL.Query()["path"]
 	if len(paths) != 1 || !validPath(paths[0]) {
 		httpjson.Error(w, http.StatusBadRequest, "one safe relative path is required")
@@ -101,6 +106,7 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, dr
 	}
 	res, err := g.storage.Request(ctx, http.MethodPut, r.URL.Path+"?path="+url.QueryEscape(file), p.token, io.LimitReader(f, n), n)
 	if id == "" {
+		success = err == nil && res.StatusCode >= 200 && res.StatusCode < 300
 		httpjson.Forward(w, res, err)
 		return
 	}
@@ -120,6 +126,7 @@ func (g *Gateway) upload(w http.ResponseWriter, r *http.Request, p publisher, dr
 			httpjson.Error(w, http.StatusInternalServerError, "cannot record upload")
 			return
 		}
+		success = true
 	}
 	httpjson.Forward(w, res, nil)
 }
