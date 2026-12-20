@@ -76,3 +76,22 @@ func TestLatestReportFeedbackAndNavigation(t *testing.T) {
 		t.Fatal("project page does not provide inline latest-report feedback")
 	}
 }
+
+func TestBranchDeleteAvailability(t *testing.T) {
+	h, _, u := testHub(t)
+	do := sessionClient(t, h, u)
+	for _, state := range []string{model.StateDeleted, model.StateExpired, model.StateDeleting, model.StateReady} {
+		run := model.Run{ID: state, ProjectSlug: "one", Branch: "feature"}
+		if _, err := h.Store.Reserve(t.Context(), run); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Store.State(t.Context(), run.ID, state); err != nil {
+			t.Fatal(err)
+		}
+		// The active run can be outside the current history page.
+		w := do("GET", "/p/one?branch=feature&before=2", "")
+		if w.Code != 200 || strings.Contains(w.Body.String(), "/branches/delete") != (state == model.StateReady) {
+			t.Errorf("unexpected branch delete availability after adding %s", state)
+		}
+	}
+}

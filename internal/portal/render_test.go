@@ -73,10 +73,11 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 	for view, want := range map[string]int{"edit": 3, "project": 2} {
 		var rendered bytes.Buffer
 		data := page{
-			Project: p,
-			Session: model.Session{User: u},
-			Branch:  "main",
-			Tokens:  []model.Token{{ID: "token", Name: "steno"}},
+			Project:         p,
+			Session:         model.Session{User: u},
+			Branch:          "main",
+			CanDeleteBranch: true,
+			Tokens:          []model.Token{{ID: "token", Name: "steno"}},
 			Runs: []model.Run{
 				{ID: "report", State: model.StateReady},
 				{ID: "pending", State: model.StateDeleting},

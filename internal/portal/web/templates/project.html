@@ -138,10 +138,10 @@
 <p><a class="button quiet" href="/p/{{.Project.Slug}}?branch={{.Branch}}&amp;before={{.Before}}">Older reports →</a></p>
 {{- end}}
 
-{{- if and .Branch .Runs $manage}}
+{{- if .CanDeleteBranch}}
 <details class="panel">
-  <summary>Delete this branch’s report history</summary>
-  <p>This removes every report for {{.Branch}}. New CI runs may publish again.</p>
+  <summary>Delete all reports on this branch</summary>
+  <p>Reports on {{.Branch}} will be marked as deleted in the history. {{if .Project.Enabled}}New CI runs can still publish to this branch.{{else}}CI publishing will stay paused.{{end}}</p>
   <form method="post" action="/admin/projects/{{.Project.Slug}}/branches/delete"
         data-confirm="Delete all reports for branch {{.Branch}}? This cannot be undone.">
     <input type="hidden" name="csrf" value="{{.Session.CSRF}}">

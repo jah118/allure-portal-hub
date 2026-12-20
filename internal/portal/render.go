@@ -92,7 +92,7 @@ func publicationNote(r model.Run) string {
 	case model.StateFailed:
 		return "Check the CI build and retry the publisher. The previous successful report remains available."
 	case model.StateExpired:
-		return "The report is no longer in Storage. Publish a new run to replace it."
+		return "The report is no longer in Storage. Its history entry remains visible."
 	case model.StateDeleting:
 		return "Deletion is pending. The hub retries automatically."
 	default:
@@ -129,14 +129,15 @@ type page struct {
 	NewUser    model.User
 
 	// project
-	Project      model.Project
-	Runs         []model.Run
-	Branch       string
-	Branches     []string
-	Before       int64
-	HasLatest    bool
-	LatestError  string
-	ProjectLinks []model.Project
+	Project         model.Project
+	Runs            []model.Run
+	Branch          string
+	Branches        []string
+	Before          int64
+	CanDeleteBranch bool
+	HasLatest       bool
+	LatestError     string
+	ProjectLinks    []model.Project
 
 	// edit and token
 	CreateProject   bool

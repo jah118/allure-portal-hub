@@ -72,19 +72,28 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		p.deny(w, r, http.StatusInternalServerError, msgListReports)
 		return
 	}
+	var canDeleteBranch bool
+	if branch != "" && session(r).User.CanManage(project) {
+		canDeleteBranch, err = p.store.HasDeletableRuns(ctx, project.Slug, branch)
+		if err != nil {
+			p.deny(w, r, http.StatusInternalServerError, msgListReports)
+			return
+		}
+	}
 	_, latestErr := p.store.Latest(ctx, project.Slug, cmp.Or(branch, project.DefaultBranch))
 	p.render(w, r, "project", page{
-		HasLatest:     latestErr == nil,
-		Title:         project.Name,
-		Project:       project,
-		Runs:          runs,
-		Branch:        branch,
-		Branches:      branches,
-		Before:        next,
-		CurrentBefore: before,
-		LatestError:   latestError,
-		ProjectLinks:  links,
-		Status:        status,
+		CanDeleteBranch: canDeleteBranch,
+		HasLatest:       latestErr == nil,
+		Title:           project.Name,
+		Project:         project,
+		Runs:            runs,
+		Branch:          branch,
+		Branches:        branches,
+		Before:          next,
+		CurrentBefore:   before,
+		LatestError:     latestError,
+		ProjectLinks:    links,
+		Status:          status,
 	})
 }
 
