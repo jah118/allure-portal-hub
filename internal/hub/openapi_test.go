@@ -147,3 +147,25 @@ func TestAPIDocsStayOnPortal(t *testing.T) {
 		t.Fatal("documentation script/style policy must not weaken management pages")
 	}
 }
+
+func TestPortalSessionNavigation(t *testing.T) {
+	h, _, u := testHub(t)
+	if w := request(h.Portal(), "GET", "/docs", "", nil); !strings.Contains(w.Body.String(), `href="/login"`) {
+		t.Error("anonymous API navigation should offer sign in")
+	}
+	do := sessionClient(t, h, u)
+	w := do("GET", "/docs", "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/admin"`) || strings.Contains(w.Body.String(), `href="/login"`) {
+		t.Error("signed-in API navigation should offer Manage instead of Sign in")
+	}
+	for path, want := range map[string]string{
+		"/login":                          "/admin",
+		"/login?next=/admin/projects/one": "/admin/projects/one",
+		"/login?next=https://example.com": "/admin",
+	} {
+		w := do("GET", path, "")
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+			t.Errorf("%s: got %d %q, want redirect to %s", path, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+}

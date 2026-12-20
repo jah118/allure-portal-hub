@@ -24,6 +24,8 @@ var views = func() map[string]*template.Template {
 	for _, name := range []string{"home", "login", "project", "admin", "edit", "token", "error"} {
 		views[name] = template.Must(template.Must(layout.Clone()).ParseFS(web, "web/templates/"+name+".html"))
 	}
+	// The API viewer has its own layout to isolate its styles from the portal.
+	views["docs"] = template.Must(template.ParseFS(web, "web/docs.html"))
 	return views
 }()
 
