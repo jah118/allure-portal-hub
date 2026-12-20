@@ -355,6 +355,29 @@ label small {
 .publishing-setting p {
   font-size: 13px;
 }
+.slug-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.slug-field label {
+  color: var(--ink);
+}
+.slug-field input {
+  font-weight: 600;
+}
+.slug-error {
+  display: none;
+}
+#project-slug:invalid:not(:placeholder-shown) {
+  border-color: var(--red);
+}
+#project-slug:invalid:not(:placeholder-shown) + #slug-help .slug-error {
+  display: block;
+  color: var(--red);
+  font-weight: 600;
+}
 .project-settings details {
   margin-top: -10px;
 }
