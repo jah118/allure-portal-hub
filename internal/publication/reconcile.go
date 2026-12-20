@@ -24,9 +24,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if s.Metrics != nil {
-		s.Metrics.snapshot(len(projects), runs)
-	}
+	s.Metrics.snapshot(len(projects), runs)
 	var work []func(context.Context) error
 	for _, p := range projects {
 		work = append(work, func(ctx context.Context) error { return s.syncMainBranch(ctx, p.Slug) })

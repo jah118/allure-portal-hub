@@ -230,13 +230,11 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 		return
 	}
 	var created bool
-	if m := g.publication.Metrics; m != nil {
-		defer func() {
-			if !created {
-				m.DraftFailed()
-			}
-		}()
-	}
+	defer func() {
+		if !created {
+			g.publication.Metrics.DraftFailed()
+		}
+	}()
 	// The project slug, not the client's repo field, is the Storage repository.
 	input := map[string]string{"repo": project.Slug, "branch": in.Branch, "reportUuid": in.ID, "reportName": in.Name}
 	var out any

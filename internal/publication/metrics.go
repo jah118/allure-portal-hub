@@ -8,7 +8,8 @@ import (
 	"allure-portal-hub/internal/model"
 )
 
-// Metrics belongs to one running hub. Only fixed labels are exposed.
+// Metrics belongs to one running hub. Only fixed labels are exposed. A nil *Metrics records nothing,
+// so callers need no check when monitoring is disabled.
 type Metrics struct {
 	published prometheus.Counter
 	duration  prometheus.Histogram
@@ -69,6 +70,9 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 }
 
 func (m *Metrics) snapshot(projects int, runs []model.Run) {
+	if m == nil {
+		return
+	}
 	m.projects.Set(float64(projects))
 	counts := make(map[string]int)
 	for _, run := range runs {
@@ -80,6 +84,9 @@ func (m *Metrics) snapshot(projects int, runs []model.Run) {
 }
 
 func (m *Metrics) completion(created int64, err error) {
+	if m == nil {
+		return
+	}
 	if err != nil {
 		m.failures.WithLabelValues("complete").Inc()
 		return
@@ -89,11 +96,19 @@ func (m *Metrics) completion(created int64, err error) {
 }
 
 func (m *Metrics) DraftFailed() {
+	if m == nil {
+		return
+	}
 	m.failures.WithLabelValues("draft").Inc()
 }
 
 // BeginUpload covers staging, validation and forwarding, including early returns.
 func (m *Metrics) BeginUpload(draft bool) func(bool, int64) {
+	if m == nil {
+		return func(bool, int64) {
+			// Monitoring is disabled.
+		}
+	}
 	kind := "asset"
 	if draft {
 		kind = "report"
