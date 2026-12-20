@@ -97,6 +97,23 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 	}
 }
 
+func TestEditPagePublishingSetting(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		var rendered bytes.Buffer
+		data := page{Session: model.Session{User: model.User{ID: "owner"}}, Project: model.Project{Enabled: enabled}}
+		if err := renderView(&rendered, "edit", data); err != nil {
+			t.Fatal(err)
+		}
+		input := regexp.MustCompile(`<input [^>]*name="enabled"[^>]*>`).FindString(rendered.String())
+		if !strings.Contains(input, `aria-describedby="publishing-help"`) || !strings.Contains(rendered.String(), `id="publishing-help"`) {
+			t.Error("publishing checkbox must point to its help text")
+		}
+		if strings.Contains(input, "checked") != enabled {
+			t.Errorf("enabled=%t, got %s", enabled, input)
+		}
+	}
+}
+
 func TestEditPageShowsSetupForEachCI(t *testing.T) {
 	var rendered bytes.Buffer
 	data := page{GiteaSetup: giteaSetup, WoodpeckerSetup: woodpeckerSetup, GitLabSetup: gitlabSetup}

@@ -23,42 +23,40 @@
 
 <div class="columns">
   <section>
-    <form class="panel stack" method="post" action="{{if $open}}/projects{{else}}/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}{{end}}">
+    <form class="panel stack project-settings" method="post" action="{{if $open}}/projects{{else}}/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}{{end}}">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
       <label>Project name<input name="name" value="{{.Project.Name}}" required maxlength="200"></label>
       <label>Project slug<input name="slug" value="{{.Project.Slug}}" {{if not .CreateProject}}readonly{{end}}
                                 pattern="[a-z0-9][a-z0-9\-]{0,62}" required maxlength="63">
-        <small>Use 1–63 lowercase letters, digits, or hyphens; start with a letter or digit. Permanent identifier used in report URLs and CI credentials.</small></label>
+        <small>{{if .CreateProject}}Use 1–63 lowercase letters, digits or hyphens. Start with a letter or digit. {{end}}The slug is permanent and appears in report URLs and CI credentials.</small></label>
       <label>Repository URL<input name="repositoryUrl" value="{{.Project.RepositoryURL}}" type="url"
                                   placeholder="https://git.example.com/team/project"></label>
       <label>Branch URL template (optional)<input name="branchUrlTemplate" value="{{.Project.BranchURLTemplate}}"
                                   placeholder="https://git.example.com/team/project/src/branch/{branch}" maxlength="2048">
-        <small>Use {branch} where the branch name belongs. Leave blank for automatic links on github.com, gitea.com, codeberg.org and gitlab.com.</small></label>
+        <small>Use {branch} for the branch name. Leave blank for automatic links on github.com, gitea.com, codeberg.org or gitlab.com.</small></label>
       <details>
-        <summary>Branch links for self-hosted and other forges</summary>
+        <summary>Branch URL examples</summary>
         <p>Copy a branch URL from your forge and replace the branch name with {branch}.</p>
         <p>GitHub: https://git.example.com/team/project/tree/{branch}<br>
           Gitea / Forgejo: https://git.example.com/team/project/src/branch/{branch}<br>
           GitLab: https://git.example.com/group/project/-/tree/{branch}</p>
       </details>
-      <label>Main branch<input name="defaultBranch" value="{{.Project.DefaultBranch}}" required maxlength="255"></label>
-      {{- if .Users}}
-      <label>Owner<select name="ownerId">
-        {{- range .Users}}
-        <option value="{{.ID}}" {{if eq .ID $.Project.OwnerID}}selected{{end}}>{{.Username}}</option>
+      <div class="project-fields">
+        <label>Main branch<input name="defaultBranch" value="{{.Project.DefaultBranch}}" required maxlength="255"></label>
+        {{- if .Users}}
+        <label>Owner<select name="ownerId">
+          {{- range .Users}}
+          <option value="{{.ID}}" {{if eq .ID $.Project.OwnerID}}selected{{end}}>{{.Username}}</option>
+          {{- end}}
+        </select></label>
         {{- end}}
-      </select></label>
-      {{- end}}
+      </div>
       {{- if $open}}
       <p class="muted">You get one publishing token, shown once after creation. Ask an administrator for later changes or a replacement token.</p>
       {{- else}}
-      <div class="check">
-        <label class="check"><input .Project.Enabled}}checked{{end}} aria-describedby="enabled-tip" name="enabled" type="checkbox"
-                                    {{if> Allow CI to publish reports</label>
-        <span class="tip">
-          <button aria-describedby="enabled-tip" aria-label="About CI publishing" class="info" type="button">?</button>
-          <span id="enabled-tip" role="tooltip">Turn off to block new reports from CI. Existing reports stay viewable and project tokens work again when you turn it back on.</span>
-        </span>
+      <div class="publishing-setting">
+        <label class="check"><input name="enabled" type="checkbox" aria-describedby="publishing-help" {{if .Project.Enabled}}checked{{end}}> Allow CI to publish reports</label>
+        <p id="publishing-help">Turn this off to pause new reports. Existing reports stay public. You can reuse the same tokens when you resume publishing.</p>
       </div>
       {{- end}}
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>

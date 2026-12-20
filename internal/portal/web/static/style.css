@@ -347,44 +347,40 @@ label small {
   gap: 8px;
   align-self: center;
 }
-
-.tip {
-  position: relative;
-  display: inline-flex;
+.project-settings {
+  overflow-wrap: anywhere;
 }
-
-.info {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border-radius: 50%;
-  background: #fff;
-  border-color: var(--line);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.tip [role="tooltip"] {
-  display: none;
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 280px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: #fff;
+.project-settings small,
+.project-settings summary,
+.publishing-setting p {
   font-size: 13px;
-  font-weight: 400;
-  line-height: 1.4;
-  z-index: 10;
 }
-
-.tip:hover [role="tooltip"],
-.tip:focus-within [role="tooltip"] {
-  display: block;
+.project-settings details {
+  margin-top: -10px;
+}
+.project-settings summary {
+  color: var(--accent);
+}
+.project-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 20px;
+}
+.project-fields label {
+  min-width: 0;
+}
+.publishing-setting {
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.publishing-setting input {
+  flex-shrink: 0;
+  margin: 0;
+}
+.publishing-setting p {
+  margin: 4px 0 0 25px;
+  color: var(--muted);
 }
 .columns {
   display: grid;
