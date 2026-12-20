@@ -55,8 +55,11 @@ func TestConfiguredDraftCleanup(t *testing.T) {
 	}
 	for id, want := range map[string]string{"stale": model.StateDeleted, "fresh": model.StateDraft} {
 		run, err := h.Store.Run(ctx, id)
-		if err != nil || run.State != want {
-			t.Fatalf("%s: state=%s err=%v", id, run.State, err)
+		if err != nil {
+			t.Fatal(id, err)
+		}
+		if run.State != want {
+			t.Fatalf("%s: state=%s", id, run.State)
 		}
 	}
 }

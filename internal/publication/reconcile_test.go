@@ -19,7 +19,7 @@ func TestHealthyReadyReportDoesNotWaitForPublishingLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	if err = s.SaveUser(ctx, model.User{ID: "owner", Username: "owner", PasswordHash: "x", Role: model.RoleDeveloper, Enabled: true}, true); err != nil {
 		t.Fatal(err)
 	}

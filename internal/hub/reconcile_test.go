@@ -144,8 +144,11 @@ func TestReconcileStopsReplayingWhenContextIsCanceled(t *testing.T) {
 		t.Fatal("canceled pass continued publishing other reports")
 	}
 	second, err := h.Store.Run(context.Background(), "second-pending")
-	if err != nil || second.State != "completing" {
-		t.Fatal("later intent was changed after cancellation", second.State, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.State != "completing" {
+		t.Fatal("later intent was changed after cancellation", second.State)
 	}
 }
 

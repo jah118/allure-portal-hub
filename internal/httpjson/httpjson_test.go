@@ -49,6 +49,8 @@ func TestForward(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
+	// Forward checks err before res, as clients return a nil response with an error.
+	//goland:noinspection GoMaybeNil
 	Forward(w, nil, errors.New("connection refused"))
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("transport error: %d", w.Code)

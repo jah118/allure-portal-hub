@@ -55,7 +55,7 @@ func TestHistoryPaginationBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	u := model.User{ID: "owner", Username: "owner", Role: model.RoleAdmin, Enabled: true, PasswordHash: "test"}
 	if err = s.SaveUser(ctx, u, true); err != nil {
 		t.Fatal(err)

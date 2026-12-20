@@ -82,8 +82,8 @@ func collect[T any](ctx context.Context, db *sql.DB, scan func(scanner) (T, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := []T{}
+	defer func() { _ = rows.Close() }() // rows.Err reports read errors
+	var items []T
 	for rows.Next() {
 		item, err := scan(rows)
 		if err != nil {

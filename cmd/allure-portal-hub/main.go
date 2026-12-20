@@ -62,7 +62,7 @@ func healthcheck() error {
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close() // nothing was read; a close error cannot change the result
+	defer func() { _ = res.Body.Close() }() // nothing was read; a close error cannot change the result
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("health check returned HTTP %d", res.StatusCode)
 	}
@@ -84,12 +84,16 @@ func run() error {
 		addresses["metrics"] = c.MetricsListen
 	}
 	listeners := make(map[string]net.Listener)
+	defer func() {
+		for _, ln := range listeners {
+			_ = ln.Close()
+		}
+	}()
 	for name, addr := range addresses {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			return fmt.Errorf("bind %s: %w", name, err)
 		}
-		defer ln.Close()
 		listeners[name] = ln
 	}
 	if err = prepareDataDir(c.DataDir); err != nil {

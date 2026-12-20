@@ -47,15 +47,19 @@ func TestOldPasswordHashesKeepWorkingAfterMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	for _, name := range []string{"old", "new"} {
 		u, err := s.UserByName(ctx, name)
 		if err != nil || u.PasswordHash != "pbkdf2-sha256$600000$"+hash || !auth.CheckPassword(u.PasswordHash, "legacy-pass!") {
 			t.Fatal(name, "cannot sign in after migration", err)
 		}
 	}
-	if u, err := s.UserByName(ctx, "other"); err != nil || u.PasswordHash != "other" {
-		t.Fatal("migration changed an unknown hash", u.PasswordHash, err)
+	u, err := s.UserByName(ctx, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.PasswordHash != "other" {
+		t.Fatal("migration changed an unknown hash", u.PasswordHash)
 	}
 }
 

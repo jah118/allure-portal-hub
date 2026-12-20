@@ -20,7 +20,7 @@ func TestMonitoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.DB.Close()
+	defer func() { _ = s.DB.Close() }()
 	servers := map[string]*http.Server{
 		"portal":  {Handler: http.NotFoundHandler()},
 		"reports": {Handler: http.RedirectHandler("/", http.StatusFound)},

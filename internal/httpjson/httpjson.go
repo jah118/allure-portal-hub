@@ -64,7 +64,7 @@ func Forward(w http.ResponseWriter, res *http.Response, err error) {
 		StorageError(w, 0, err)
 		return
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 400 {
 		StorageError(w, res.StatusCode, fmt.Errorf("HTTP %d", res.StatusCode))
 		return

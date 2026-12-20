@@ -109,7 +109,7 @@ func (s *Store) BeginCompletion(ctx context.Context, id string, payload json.Raw
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	if _, err = tx.ExecContext(ctx,
 		`INSERT INTO pending_completions(report_id,payload) VALUES(?,?) ON CONFLICT(report_id) DO NOTHING`,
 		id, string(payload)); err != nil {
@@ -147,7 +147,7 @@ func (s *Store) finishReport(ctx context.Context, id, state string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	if err = changed(tx.ExecContext(ctx,
 		`UPDATE reports SET state=?,publication_error='',updated_at=? WHERE id=?`,
 		state, time.Now().Unix(), id)); err != nil {
