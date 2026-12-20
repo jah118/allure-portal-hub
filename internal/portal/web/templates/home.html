@@ -33,9 +33,9 @@
     {{- end}}
     {{- if .Latest}}
     <div class="stats">
-      <strong>{{.Latest.Summary.Total}} <small>tests</small></strong>
+      <strong>{{.Latest.Summary.Total}} <small>test{{if ne .Latest.Summary.Total 1}}s{{end}}</small></strong>
       <span class="passed">{{.Latest.Summary.Passed}} passed</span>
-      <span class="failures">{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
+      <span{{if or .Latest.Summary.Failed .Latest.Summary.Broken}} class="failures"{{end}}>{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
       {{if .Latest.Summary.Skipped}}<span>{{.Latest.Summary.Skipped}} skipped</span>{{end}}
       {{if .Latest.Summary.Unknown}}<span>{{.Latest.Summary.Unknown}} unknown</span>{{end}}
     </div>

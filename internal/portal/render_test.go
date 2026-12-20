@@ -17,17 +17,18 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 		t.Run(branch, func(t *testing.T) {
 			var rendered bytes.Buffer
 			data := page{
-				Project:   model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
-				Branch:    branch,
-				HasLatest: true,
-				Before:    21,
-				Runs:      []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
+				Project:       model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
+				Branch:        branch,
+				HasLatest:     true,
+				Before:        21,
+				CurrentBefore: 42,
+				Runs:          []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
 			}
 			if err := renderView(&rendered, "project", data); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(rendered.String(), ">View branch ↗</a>") || !strings.Contains(rendered.String(), ">Filter reports</a>") {
-				t.Fatal("branch navigation and report filtering must have separate labels")
+			if !strings.Contains(rendered.String(), ">View branch ↗</a>") {
+				t.Fatal("missing forge branch link")
 			}
 			seen := map[string]bool{}
 			for _, match := range regexp.MustCompile(`(?:href|data-latest)="([^"]+)"`).FindAllStringSubmatch(rendered.String(), -1) {
@@ -239,5 +240,32 @@ func TestPortalStylesheetVersion(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), `href="/style.css?v=`+styleVersion+`"`) {
 		t.Error("portal layout must request the current stylesheet")
+	}
+}
+
+func TestResultCounts(t *testing.T) {
+	passed := &model.Run{State: model.StateReady, Branch: "main", Summary: model.Summary{Passed: 1, Total: 1}}
+	var b bytes.Buffer
+	if err := renderView(&b, "home", page{Projects: []projectCard{{Project: model.Project{Enabled: true}, Latest: passed}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "1 <small>test</small>") || strings.Contains(b.String(), `class="failures"`) {
+		t.Error("a passing single test must use the singular and no failure color")
+	}
+	b.Reset()
+	failed := *passed
+	failed.Summary = model.Summary{Failed: 1, Total: 1}
+	if err := renderView(&b, "project", page{Project: model.Project{Slug: "app"}, Branch: "main", Runs: []model.Run{failed}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `class="failures"`) || strings.Contains(b.String(), "Filter reports") {
+		t.Error("failures need the failure color, and a filtered history needs no filter links")
+	}
+	b.Reset()
+	if err := renderView(&b, "project", page{Project: model.Project{Slug: "app"}, Runs: []model.Run{failed}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `href="/p/app?branch=main" aria-label="Filter reports for branch main">Filter reports</a>`) {
+		t.Error("unfiltered history must link each branch to its reports")
 	}
 }

@@ -173,6 +173,7 @@ button:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 20px;
+  margin-bottom: 30px;
 }
 .card,
 .panel {
@@ -313,6 +314,10 @@ textarea {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+/* Keep the branch filter beside its button instead of filling the row. */
+.inline select {
+  width: auto;
 }
 label {
   display: grid;

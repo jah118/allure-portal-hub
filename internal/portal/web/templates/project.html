@@ -77,8 +77,10 @@
       <td>
         <span class="mono">{{.Branch}}</span>
         <div>
-          {{- with $.Project.BranchURL .Branch}}<a href="{{.}}" rel="noreferrer">View branch ↗</a> · {{end}}
+          {{- with $.Project.BranchURL .Branch}}<a href="{{.}}" rel="noreferrer">View branch ↗</a>{{if not $.Branch}} · {{end}}{{end}}
+          {{- if not $.Branch}}
           <a href="/p/{{$.Project.Slug}}?branch={{.Branch}}" aria-label="Filter reports for branch {{.Branch}}">Filter reports</a>
+          {{- end}}
         </div>
         {{- if .Metadata.PRNumber}}
         <div>
@@ -100,7 +102,7 @@
         {{.Summary.Total}} total
         <div>
           <span class="passed">{{.Summary.Passed}} passed</span> ·
-          <span class="failures">{{.Summary.Failed}} failed · {{.Summary.Broken}} broken</span>
+          <span{{if or .Summary.Failed .Summary.Broken}} class="failures"{{end}}>{{.Summary.Failed}} failed · {{.Summary.Broken}} broken</span>
           {{if .Summary.Skipped}} · {{.Summary.Skipped}} skipped{{end}}
           {{if .Summary.Unknown}} · {{.Summary.Unknown}} unknown{{end}}
         </div>
