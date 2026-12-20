@@ -134,6 +134,7 @@ type page struct {
 	Branch       string
 	Branches     []string
 	Before       int64
+	HasLatest    bool
 	LatestError  string
 	ProjectLinks []model.Project
 

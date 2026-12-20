@@ -22,8 +22,10 @@
       {{- if .Project.RepositoryURL}} · <a href="{{.Project.RepositoryURL}}" rel="noreferrer">Repository ↗</a>{{end}}</p>
   </div>
   <div class="actions">
+    {{- if .HasLatest}}
     <a class="button" href="/p/{{.Project.Slug}}/latest{{if .Branch}}?branch={{.Branch}}{{end}}"
        data-latest="/api/v1/projects/{{.Project.Slug}}/latest{{if .Branch}}?branch={{query .Branch}}{{end}}">Latest on {{if .Branch}}{{.Branch}}{{else}}{{.Project.DefaultBranch}}{{end}} ↗</a>
+    {{- end}}
     {{- if $manage}}
     <a class="button quiet" href="/admin/projects/{{.Project.Slug}}">Settings</a>
     {{- end}}
@@ -32,6 +34,7 @@
 
 <div class="section-title">
   <h2>Report history</h2>
+  {{- if .Branches}}
   <form method="get" class="inline" action="/p/{{.Project.Slug}}">
     <label for="branch" class="sr-only">Branch name</label>
     <select id="branch" name="branch">
@@ -42,8 +45,13 @@
     </select>
     <button class="quiet">Filter</button>
   </form>
+  {{- end}}
 </div>
 
+{{- if not .Project.Enabled}}
+<p class="muted">CI publishing is paused.{{if $manage}} Resume publishing in <a href="/admin/projects/{{.Project.Slug}}">Settings</a>.{{end}}</p>
+{{- end}}
+{{- if .Runs}}
 <div class="table-wrap">
   <table>
     <thead>
@@ -100,7 +108,7 @@
       <td class="muted">{{date .CreatedAt}}</td>
       <td class="actions">
         {{- if eq .State "ready"}}<a href="{{$.ReportOrigin}}/-/view/{{.ID}}">Open ↗</a>{{end}}
-        {{- if and $manage (ne .State "deleted") (ne .State "expired")}}
+        {{- if and $manage (ne .State "deleted") (ne .State "expired") (ne .State "deleting")}}
         <form method="post" action="/admin/projects/{{$.Project.Slug}}/reports/{{.ID}}/delete"
               data-confirm="Delete this report? This cannot be undone.">
           <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
@@ -111,21 +119,26 @@
         {{- end}}
       </td>
     </tr>
-    {{- else}}
-    <tr>
-      <td colspan="6" class="empty">{{if .CurrentBefore}}No older reports.{{else if .Branch}}No reports for this branch.{{else}}No reports yet. Publish from CI to see test results here.{{end}}</td>
-    </tr>
     {{- end}}
     </tbody>
   </table>
 </div>
+{{- else}}
+<div class="panel empty">
+  {{- if .CurrentBefore}}No older reports.
+  {{- else if .Branch}}No reports for this branch.
+  <div><a href="/p/{{.Project.Slug}}">Show all branches</a></div>
+  {{- else}}No reports yet.{{if and $manage .Project.Enabled}} Publish from CI to see test results here.{{end}}
+  {{- end}}
+</div>
+{{- end}}
 
 {{if .CurrentBefore}}<p><a href="/p/{{.Project.Slug}}?branch={{.Branch}}">← Newest reports</a></p>{{end}}
 {{- if .Before}}
 <p><a class="button quiet" href="/p/{{.Project.Slug}}?branch={{.Branch}}&amp;before={{.Before}}">Older reports →</a></p>
 {{- end}}
 
-{{- if and .Branch $manage}}
+{{- if and .Branch .Runs $manage}}
 <details class="panel">
   <summary>Delete this branch’s report history</summary>
   <p>This removes every report for {{.Branch}}. New CI runs may publish again.</p>

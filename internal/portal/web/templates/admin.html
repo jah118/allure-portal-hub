@@ -14,7 +14,10 @@
   <article class="card" {{if .Project.Deleting}}data-deleting="{{.Project.Slug}}"{{end}}>
     <h2>{{.Project.Name}}</h2>
     <p class="mono muted">{{.Project.Slug}}</p>
-    <p>{{.Project.RunCount}} reports · {{if .Project.Anonymous}}Unclaimed · details may be missing{{else}}{{.Project.OwnerName}}{{end}}</p>
+    {{- if not (or .Project.Enabled .Project.Deleting)}}
+    <div><span class="badge">Publishing paused</span></div>
+    {{- end}}
+    <p>{{.Project.RunCount}} report{{if ne .Project.RunCount 1}}s{{end}} · {{if .Project.Anonymous}}Unclaimed · details may be missing{{else}}{{.Project.OwnerName}}{{end}}</p>
     <div class="card-footer">
       {{- if .Project.Deleting}}
       <span role="status">Deleting… This may take a minute; updates automatically.</span>

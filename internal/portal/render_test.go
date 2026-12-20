@@ -17,10 +17,11 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 		t.Run(branch, func(t *testing.T) {
 			var rendered bytes.Buffer
 			data := page{
-				Project: model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
-				Branch:  branch,
-				Before:  21,
-				Runs:    []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
+				Project:   model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
+				Branch:    branch,
+				HasLatest: true,
+				Before:    21,
+				Runs:      []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
 			}
 			if err := renderView(&rendered, "project", data); err != nil {
 				t.Fatal(err)
@@ -76,7 +77,10 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 			Session: model.Session{User: u},
 			Branch:  "main",
 			Tokens:  []model.Token{{ID: "token", Name: "steno"}},
-			Runs:    []model.Run{{ID: "report", State: model.StateReady}},
+			Runs: []model.Run{
+				{ID: "report", State: model.StateReady},
+				{ID: "pending", State: model.StateDeleting},
+			},
 		}
 		if err := renderView(&rendered, view, data); err != nil {
 			t.Fatal(err)
@@ -90,6 +94,9 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 			if !strings.Contains(form, `data-confirm="`) {
 				t.Errorf("destructive form has no confirmation: %s", form)
 			}
+		}
+		if strings.Contains(rendered.String(), "/reports/pending/delete") {
+			t.Error("pending deletion still offers Delete")
 		}
 		if count != want {
 			t.Errorf("%s: got %d destructive forms, want %d", view, count, want)
@@ -180,5 +187,44 @@ func TestReportLabels(t *testing.T) {
 	date := templateFuncs["date"].(func(int64) string)
 	if date(0) != "Never" || date(86400) != "02 Jan 1970 · 00:00 UTC" {
 		t.Errorf("date: %q %q", date(0), date(86400))
+	}
+}
+
+func TestEmptyProjectNavigation(t *testing.T) {
+	data := page{Project: model.Project{Slug: "sample", OwnerID: "owner"}, Branch: "missing"}
+	data.Session.User.ID = "owner"
+	var b bytes.Buffer
+	if err := renderView(&b, "project", data); err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"data-latest", "/branches/delete", "<table>", "Publish from CI"} {
+		if strings.Contains(b.String(), unwanted) {
+			t.Errorf("empty history contains %q", unwanted)
+		}
+	}
+	for _, want := range []string{"CI publishing is paused", "Show all branches"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("empty history missing %q", want)
+		}
+	}
+}
+
+func TestHomeEmptyStates(t *testing.T) {
+	for _, tc := range []struct {
+		data page
+		want string
+	}{
+		{page{Query: "missing"}, "Clear search"},
+		{page{}, "No projects yet"},
+		{page{Projects: []projectCard{{Project: model.Project{Slug: "sample"}}}}, "Publishing paused"},
+		{page{Projects: []projectCard{{Latest: &model.Run{State: model.StateReady}}}}, "Publishing paused"},
+	} {
+		var b bytes.Buffer
+		if err := renderView(&b, "home", tc.data); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), tc.want) || strings.Contains(b.String(), "connect a CI pipeline") || strings.Contains(b.String(), "Connect your CI pipeline") {
+			t.Errorf("expected %q without CI setup instructions", tc.want)
+		}
 	}
 }

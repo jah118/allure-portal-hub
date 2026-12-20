@@ -37,6 +37,9 @@ func TestLatestReportFeedbackAndNavigation(t *testing.T) {
 	if w.Code != 404 || !strings.Contains(w.Body.String(), `"error":"no published report for this branch"`) {
 		t.Fatal("missing report should remain an actionable JSON error", w.Code, w.Body)
 	}
+	if _, err := h.Store.Reserve(t.Context(), model.Run{ID: "draft", ProjectSlug: "one", Branch: "draft"}); err != nil {
+		t.Fatal(err)
+	}
 	for _, run := range []model.Run{{ID: "latest-main", ProjectSlug: "one", Branch: "main"}, {ID: "latest-feature", ProjectSlug: "one", Branch: branch}} {
 		if _, err := h.Store.Reserve(context.Background(), run); err != nil {
 			t.Fatal(err)
@@ -57,6 +60,15 @@ func TestLatestReportFeedbackAndNavigation(t *testing.T) {
 		}
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.URL != want {
 			t.Fatalf("latest link could not resolve its report: %d %s", w.Code, w.Body)
+		}
+	}
+	for path, want := range map[string]bool{
+		"/p/one?branch=draft":            false,
+		"/p/one?branch=missing&before=1": false,
+		"/p/one?before=1":                true,
+	} {
+		if got := strings.Contains(do(path, "text/html").Body.String(), "data-latest"); got != want {
+			t.Errorf("%s: latest link = %t, want %t", path, got, want)
 		}
 	}
 	w = do("/p/one", "text/html")
