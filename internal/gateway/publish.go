@@ -237,7 +237,7 @@ func (g *Gateway) createReport(w http.ResponseWriter, r *http.Request, p publish
 			}
 		}()
 	}
-	// Use the project slug as the Storage repository regardless of the client's repo field.
+	// The project slug, not the client's repo field, is the Storage repository.
 	input := map[string]string{"repo": project.Slug, "branch": in.Branch, "reportUuid": in.ID, "reportName": in.Name}
 	var out any
 	status, err := g.storage.JSON(ctx, http.MethodPost, "/api/reports", p.token, input, &out)
