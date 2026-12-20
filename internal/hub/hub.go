@@ -49,4 +49,4 @@ func (h *Hub) Reports() http.Handler { return h.gateway.Handler() }
 func (h *Hub) Reconcile(ctx context.Context) error { return h.Publication.Reconcile(ctx) }
 
 // Ready checks the same dependencies as the portal health check.
-func (h *Hub) Ready(w http.ResponseWriter, r *http.Request) { h.portal.Health(w, r) }
+func (h *Hub) Ready(ctx context.Context) error { return h.portal.CheckHealth(ctx) }

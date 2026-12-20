@@ -13,6 +13,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"allure-portal-hub/internal/httpjson"
 )
 
 // Release images set these at link time. Standalone builds use Go's VCS metadata.
@@ -116,7 +118,7 @@ func (m *monitor) storageTransport(next http.RoundTripper) http.RoundTripper {
 }
 
 // Scrapes and probes stay off both public origins.
-func (m *monitor) handler(ctx context.Context, ready http.HandlerFunc, servers map[string]*http.Server) http.Handler {
+func (m *monitor) handler(ctx context.Context, ready func(context.Context) error, servers map[string]*http.Server) http.Handler {
 	for name, srv := range servers {
 		labels := prometheus.Labels{"server": name}
 		requests := prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -148,7 +150,16 @@ func (m *monitor) handler(ctx context.Context, ready http.HandlerFunc, servers m
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		ready(w, r)
+		if err := ready(r.Context()); err != nil {
+			httpjson.Error(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+		// Shutdown may have started while Storage was answering the probe.
+		if ctx.Err() != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		httpjson.Write(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	return mux
 }

@@ -28,7 +28,14 @@ func TestMonitoring(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	m := newMonitor(s.DB)
-	ops := m.handler(ctx, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }, servers)
+	checks := 0
+	ops := m.handler(ctx, func(context.Context) error {
+		checks++
+		if checks == 2 {
+			stop()
+		}
+		return nil
+	}, servers)
 	get := func(h http.Handler, path string, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -41,8 +48,11 @@ func TestMonitoring(t *testing.T) {
 	get(servers["portal"].Handler, "/private-project", 404)
 	get(servers["reports"].Handler, "/private-project", 302)
 	get(ops, "/readyz", 200)
-	stop()
-	get(ops, "/readyz", 503)
+	get(ops, "/readyz", 503) // Shutdown starts during the check.
+	get(ops, "/readyz", 503) // Already draining, skip dependencies.
+	if checks != 2 {
+		t.Fatalf("unexpected dependency checks: %d", checks)
+	}
 	get(ops, "/livez", 200)
 	var failure error
 	transport := m.storageTransport(promhttp.RoundTripperFunc(func(*http.Request) (*http.Response, error) {
