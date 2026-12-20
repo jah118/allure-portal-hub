@@ -1,3 +1,4 @@
+// Package model holds the domain types and validation rules shared by the portal, gateway and store.
 package model
 
 import (
