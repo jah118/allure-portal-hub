@@ -52,7 +52,14 @@
       {{- if $open}}
       <p class="muted">You get one publishing token, shown once after creation. Ask an administrator for later changes or a replacement token.</p>
       {{- else}}
-      <label class="check"><input name="enabled" type="checkbox" {{if .Project.Enabled}}checked{{end}}> Accept CI publications</label>
+      <div class="check">
+        <label class="check"><input .Project.Enabled}}checked{{end}} aria-describedby="enabled-tip" name="enabled" type="checkbox"
+                                    {{if> Allow CI to publish reports</label>
+        <span class="tip">
+          <button aria-describedby="enabled-tip" aria-label="About CI publishing" class="info" type="button">?</button>
+          <span id="enabled-tip" role="tooltip">Turn off to block new reports from CI. Existing reports stay viewable and project tokens work again when you turn it back on.</span>
+        </span>
+      </div>
       {{- end}}
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>
     </form>
