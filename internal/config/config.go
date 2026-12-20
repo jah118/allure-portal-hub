@@ -18,6 +18,7 @@ type Config struct {
 	DataDir               string        `env:"DATA_DIR"`
 	Listen                string        `env:"LISTEN"`
 	ReportListen          string        `env:"REPORT_LISTEN"`
+	MetricsListen         string        `env:"METRICS_LISTEN"`
 	BaseURL               string        `env:"BASE_URL"`
 	ReportBaseURL         string        `env:"REPORT_BASE_URL"`
 	StorageURL            string        `env:"STORAGE_URL"`

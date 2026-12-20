@@ -56,6 +56,8 @@ and run the container suite on the pulled images without rebuilding them:
 # Bash / Git Bash, from this checkout after npm ci; VERSION as above.
 docker buildx imagetools inspect "ghcr.io/jah118/allure-portal-hub:$VERSION"
 docker buildx imagetools inspect "ghcr.io/jah118/allure-portal-hub-ci:$VERSION"
-PORTAL_IMAGE="ghcr.io/jah118/allure-portal-hub:$VERSION" \
+TEST_METRICS=true PORTAL_IMAGE="ghcr.io/jah118/allure-portal-hub:$VERSION" \
   PUBLISHER_IMAGE="ghcr.io/jah118/allure-portal-hub-ci:$VERSION" npm run test:containers
 ```
+
+Omit `TEST_METRICS=true` when checking older images without monitoring support.

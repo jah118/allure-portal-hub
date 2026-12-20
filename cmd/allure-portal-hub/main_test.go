@@ -121,7 +121,7 @@ func TestRunStopsWhenAListenerFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, value := range map[string]string{
-		"DATA_DIR": dir, "LISTEN": "127.0.0.1:0", "REPORT_LISTEN": busy.Addr().String(),
+		"DATA_DIR": dir, "LISTEN": "127.0.0.1:0", "REPORT_LISTEN": busy.Addr().String(), "METRICS_LISTEN": "",
 		"BASE_URL": "http://portal.test", "REPORT_BASE_URL": "http://reports.test",
 		"STORAGE_URL": storage.URL, "STORAGE_BOOTSTRAP_TOKEN": strings.Repeat("b", 32),
 		"ADMIN_PASSWORD": "correct horse battery staple", "LOG_FORMAT": "text", "LOG_LEVEL": "error",

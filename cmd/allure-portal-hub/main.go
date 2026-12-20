@@ -97,11 +97,18 @@ func run() error {
 		return fmt.Errorf("initialize storage connection: %w", err)
 	}
 
-	portal := newServer(c.Listen, httplog.Handler("portal", h.Portal()), 30*time.Second)
-	reports := newServer(c.ReportListen, httplog.Handler("reports", h.Reports()), 3*time.Minute)
-	errs := make(chan error, 2)
-	go func() { errs <- portal.ListenAndServe() }()
-	go func() { errs <- reports.ListenAndServe() }()
+	servers := map[string]*http.Server{
+		"portal":  newServer(c.Listen, httplog.Handler("portal", h.Portal()), 30*time.Second),
+		"reports": newServer(c.ReportListen, httplog.Handler("reports", h.Reports()), 3*time.Minute),
+	}
+	if c.MetricsListen != "" {
+		servers["metrics"] = newServer(c.MetricsListen, monitoring(s.DB, h.Ready, servers), 10*time.Second)
+		slog.Info("monitoring enabled", "listen", c.MetricsListen)
+	}
+	errs := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() { errs <- srv.ListenAndServe() }()
+	}
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -118,7 +125,7 @@ func run() error {
 	slog.Info("allure-portal-hub shutting down")
 	shutdown, cancel := context.WithTimeout(context.Background(), c.ShutdownTimeout)
 	defer cancel()
-	for name, srv := range map[string]*http.Server{"portal": portal, "reports": reports} {
+	for name, srv := range servers {
 		if err := srv.Shutdown(shutdown); err != nil {
 			slog.Warn("graceful shutdown incomplete; closing connections", "server", name, "error", err)
 			_ = srv.Close() // only reports listener errors, which Shutdown already surfaced

@@ -55,7 +55,7 @@ func (p *Portal) Handler() http.Handler {
 	mux.HandleFunc("GET /docs", docsPage)
 	mux.HandleFunc("GET /docs/init.js", static("static/docs.js", "text/javascript; charset=utf-8", false))
 	mux.HandleFunc("GET /openapi.json", p.openAPI)
-	mux.HandleFunc("GET /healthz", p.health)
+	mux.HandleFunc("GET /healthz", p.Health)
 
 	// Pages.
 	mux.HandleFunc("GET /{$}", p.homePage)

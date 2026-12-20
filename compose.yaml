@@ -9,6 +9,7 @@ services:
       STORAGE_URL: ${STORAGE_URL:-http://storage:3000}
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       REPORT_BASE_URL: ${REPORT_BASE_URL:-http://localhost:8081}
+      METRICS_LISTEN: ${METRICS_LISTEN:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       LOG_FORMAT: ${LOG_FORMAT:-}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-}

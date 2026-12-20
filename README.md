@@ -21,6 +21,7 @@ publishes reports through a Go portal to official [Allure Report Storage](https:
 - Public project pages, branch history, and latest-report links.
 - Searchable project switcher and report viewer with links back to the project and branch.
 - Sign-in for project management, users, and project-scoped publishing tokens.
+- Optional [Prometheus metrics and health probes](docs/deployment.md#monitoring) for standalone, Docker and Kubernetes deployments.
 - Local publishing and examples for GitHub, GitLab, Gitea, Forgejo, and Woodpecker.
 - Optional [open modes](docs/publishing.md#open-instances): project creation without an account, and projects created on first publish.
 
