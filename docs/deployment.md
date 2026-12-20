@@ -118,11 +118,26 @@ Keep this unauthenticated port private and out of public reverse proxies.
 | ---------- | ------- |
 | `/metrics` | Prometheus scrape endpoint, including Go, process and SQLite connection pool statistics |
 | `/livez`   | Returns 200 while the listener responds, even during a Storage outage |
-| `/readyz`  | Same checks as `/healthz`, returns 503 when a dependency is unavailable |
+| `/readyz`  | Checks SQLite and Storage, returns 503 on dependency failure or during shutdown |
 
 Use `allure_hub_http_requests_total` by `server`, `method` and `code` for traffic and errors.
 `allure_hub_http_request_duration_seconds` and `allure_hub_http_requests_in_flight` track
 latency and concurrency by server (`portal` or `reports`). Monitoring requests are excluded.
+
+| Metric | What to look for |
+| ------ | ---------------- |
+| `allure_hub_storage_requests_total` | HTTP status or transport failure (`timeout`, `canceled`, `error`) in the `code` label. Includes API calls, probes and proxied reads. |
+| `allure_hub_storage_request_duration_seconds` | Time to response headers or transport failure, excluding response body transfer. |
+| `allure_hub_reconcile_runs_total` | Background repair passes by `result` (`success` or `error`). |
+| `allure_hub_reconcile_duration_seconds` | Compare pass duration with `RECONCILE_TIMEOUT`. |
+| `allure_hub_reconcile_last_success_timestamp_seconds` | Unix time of the last successful pass, zero until the first success after startup. |
+| `allure_hub_build_info` | Running `version` and Git `revision`. Local builds without metadata show `dev` and `unknown`. |
+
+The hub reserves all configured ports before opening the database. On shutdown it stops accepting
+new portal and report requests and drains both origins together within `SHUTDOWN_TIMEOUT`.
+The monitoring listener stays available while requests drain.
+
+### Enable monitoring
 
 - **Compose** — Set `METRICS_LISTEN=:9090` in `.env` and run `docker compose up --build -d` for source builds.
   If you pin `PORTAL_IMAGE`, [use a release](#use-released-images) with monitoring support.

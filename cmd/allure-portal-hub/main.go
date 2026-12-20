@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -73,11 +74,26 @@ func run() error {
 		return err
 	}
 	slog.SetDefault(newLogger(c))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Reserve every port before touching another instance's database or upload spools.
+	addresses := map[string]string{"portal": c.Listen, "reports": c.ReportListen}
+	if c.MetricsListen != "" {
+		addresses["metrics"] = c.MetricsListen
+	}
+	listeners := make(map[string]net.Listener)
+	for name, addr := range addresses {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			return fmt.Errorf("bind %s: %w", name, err)
+		}
+		defer ln.Close()
+		listeners[name] = ln
+	}
 	if err = prepareDataDir(c.DataDir); err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	s, err := store.Open(ctx, filepath.Join(c.DataDir, "portal.sqlite"))
 	if err != nil {
@@ -92,6 +108,11 @@ func run() error {
 		return err
 	}
 	up := storage.New(c.StorageURL, c.StorageBootstrapToken, c.ReportBaseURL)
+	var metrics *monitor
+	if c.MetricsListen != "" {
+		metrics = newMonitor(s.DB)
+		up.HTTP.Transport = metrics.storageTransport(http.DefaultTransport)
+	}
 	h, err := hub.New(ctx, c, s, up)
 	if err != nil {
 		return fmt.Errorf("initialize storage connection: %w", err)
@@ -101,21 +122,23 @@ func run() error {
 		"portal":  newServer(c.Listen, httplog.Handler("portal", h.Portal()), 30*time.Second),
 		"reports": newServer(c.ReportListen, httplog.Handler("reports", h.Reports()), 3*time.Minute),
 	}
-	if c.MetricsListen != "" {
-		servers["metrics"] = newServer(c.MetricsListen, monitoring(s.DB, h.Ready, servers), 10*time.Second)
-		slog.Info("monitoring enabled", "listen", c.MetricsListen)
+	if metrics != nil {
+		servers["metrics"] = newServer(c.MetricsListen, metrics.handler(ctx, h.Ready, servers), 10*time.Second)
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	errs := make(chan error, len(servers))
-	for _, srv := range servers {
-		go func() { errs <- srv.ListenAndServe() }()
+	for name, srv := range servers {
+		go func() { errs <- srv.Serve(listeners[name]) }()
 	}
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
-		reconcileLoop(ctx, h)
+		reconcileLoop(ctx, h, metrics)
 	}()
 	slog.Info("allure-portal-hub ready", "portal", c.BaseURL, "reports", c.ReportBaseURL,
-		"listen", c.Listen, "reportListen", c.ReportListen, "dataDir", c.DataDir)
+		"listen", c.Listen, "reportListen", c.ReportListen, "metricsListen", c.MetricsListen, "dataDir", c.DataDir)
 
 	select {
 	case <-ctx.Done():
@@ -125,17 +148,32 @@ func run() error {
 	slog.Info("allure-portal-hub shutting down")
 	shutdown, cancel := context.WithTimeout(context.Background(), c.ShutdownTimeout)
 	defer cancel()
-	for name, srv := range servers {
-		if err := srv.Shutdown(shutdown); err != nil {
-			slog.Warn("graceful shutdown incomplete; closing connections", "server", name, "error", err)
-			_ = srv.Close() // only reports listener errors, which Shutdown already surfaced
-		}
-	}
+	shutdownServers(shutdown, servers)
 	<-workerDone
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
+}
+
+func shutdownServers(ctx context.Context, servers map[string]*http.Server) {
+	drain := func(name string, srv *http.Server) {
+		if err := srv.Shutdown(ctx); err != nil {
+			slog.Warn("graceful shutdown incomplete; closing connections", "server", name, "error", err)
+			_ = srv.Close()
+		}
+	}
+	var wg sync.WaitGroup
+	for name, srv := range servers {
+		if name != "metrics" {
+			wg.Go(func() { drain(name, srv) })
+		}
+	}
+	wg.Wait()
+	// Keep probes and scrapes available until both public origins have drained.
+	if srv := servers["metrics"]; srv != nil {
+		drain("metrics", srv)
+	}
 }
 
 // newLogger writes structured logs to stdout, as JSON by default for log collectors.
@@ -179,14 +217,21 @@ func newServer(addr string, handler http.Handler, readTimeout time.Duration) *ht
 }
 
 // reconcileLoop repairs publication state at the configured interval until ctx ends.
-func reconcileLoop(ctx context.Context, h *hub.Hub) {
+func reconcileLoop(ctx context.Context, h *hub.Hub, metrics *monitor) {
 	ticker := time.NewTicker(h.Config.ReconcileInterval)
 	defer ticker.Stop()
-	for {
+	for ctx.Err() == nil {
+		start := time.Now()
 		workCtx, cancel := context.WithTimeout(ctx, h.Config.ReconcileTimeout)
 		err := h.Reconcile(workCtx)
 		cancel()
-		if err != nil && ctx.Err() == nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if metrics != nil {
+			metrics.recordReconcile(time.Since(start), err)
+		}
+		if err != nil {
 			slog.Warn("reconcile deferred", "error", err)
 		}
 		select {
