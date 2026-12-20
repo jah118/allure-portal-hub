@@ -83,7 +83,8 @@ func collect[T any](ctx context.Context, db *sql.DB, scan func(scanner) (T, erro
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }() // rows.Err reports read errors
-	var items []T
+	// Not nil: an empty list must encode as [] in JSON.
+	items := []T{}
 	for rows.Next() {
 		item, err := scan(rows)
 		if err != nil {
