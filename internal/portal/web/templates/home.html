@@ -16,7 +16,7 @@
   <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
   <button class="quiet">Search</button>
 </form>
-<div class="section-title"><h2>Projects</h2><span class="muted">{{len .Projects}} projects</span></div>
+<div class="section-title"><h2>Projects</h2><span class="muted">{{len .Projects}} project{{if ne (len .Projects) 1}}s{{end}}</span></div>
 <div class="grid">
   {{- range .Projects}}
   <article class="card">
@@ -24,23 +24,27 @@
       <span class="project-icon" aria-hidden="true">↗</span>
       {{- if .Latest}}
       <span class="badge {{.Latest.Summary.Outcome}}">{{.Latest.Summary.Outcome}}</span>
-      {{- else}}
-      <span class="badge">Awaiting reports</span>
       {{- end}}
     </div>
     <h2><a href="/p/{{.Project.Slug}}">{{.Project.Name}}</a></h2>
     <p class="mono muted">{{.Project.Slug}}</p>
+    {{- if not .Project.Enabled}}
+    <div><span class="badge">Publishing paused</span></div>
+    {{- end}}
     {{- if .Latest}}
     <div class="stats">
-      <strong>{{.Latest.Summary.Total}} <small>tests</small></strong>
+      <strong>{{.Latest.Summary.Total}} <small>test{{if ne .Latest.Summary.Total 1}}s{{end}}</small></strong>
       <span class="passed">{{.Latest.Summary.Passed}} passed</span>
-      <span class="failures">{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
+      <span{{if or .Latest.Summary.Failed .Latest.Summary.Broken}} class="failures"{{end}}>{{.Latest.Summary.Failed}} failed · {{.Latest.Summary.Broken}} broken</span>
       {{if .Latest.Summary.Skipped}}<span>{{.Latest.Summary.Skipped}} skipped</span>{{end}}
       {{if .Latest.Summary.Unknown}}<span>{{.Latest.Summary.Unknown}} unknown</span>{{end}}
     </div>
     <p class="muted">{{date .Latest.CreatedAt}}</p>
     {{- else}}
-    <p class="empty-note">Connect your CI pipeline to publish the first report.</p>
+    <p class="empty-note">
+      No published report on <span class="mono">{{.Project.DefaultBranch}}</span>.
+      {{- if .Project.RunCount}} Check the history for other branches and run statuses.{{end}}
+    </p>
     {{- end}}
     <div class="card-footer">
       <span class="mono">{{.Project.DefaultBranch}}</span>
@@ -49,8 +53,16 @@
   </article>
   {{- else}}
   <div class="empty">
-    <h2>No projects found</h2>
+    {{- if .Query}}
+    <h2>No matching projects</h2>
+    <p>Try another project name or slug.</p>
+    <a href="/">Clear search</a>
+    {{- else}}
+    <h2>No projects yet</h2>
+    {{- if or .Session.User.ID .AnonymousProjects}}
     <p>Create a project and connect a CI pipeline to get started.</p>
+    {{- end}}
+    {{- end}}
   </div>
   {{- end}}
 </div>

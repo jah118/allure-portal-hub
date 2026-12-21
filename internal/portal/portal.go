@@ -52,7 +52,7 @@ func (p *Portal) Handler() http.Handler {
 	mux.HandleFunc("GET /style.css", static("static/style.css", "text/css; charset=utf-8", true))
 	mux.HandleFunc("GET /page.js", static("static/page.js", "text/javascript; charset=utf-8", false))
 	mux.HandleFunc("GET /logo.svg", static("static/logo.svg", "image/svg+xml", true))
-	mux.HandleFunc("GET /docs", docsPage)
+	mux.HandleFunc("GET /docs", p.docsPage)
 	mux.HandleFunc("GET /docs/init.js", static("static/docs.js", "text/javascript; charset=utf-8", false))
 	mux.HandleFunc("GET /openapi.json", p.openAPI)
 	mux.HandleFunc("GET /healthz", p.Health)

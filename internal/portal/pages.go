@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -71,17 +72,28 @@ func (p *Portal) renderProject(w http.ResponseWriter, r *http.Request, latestErr
 		p.deny(w, r, http.StatusInternalServerError, msgListReports)
 		return
 	}
+	var canDeleteBranch bool
+	if branch != "" && session(r).User.CanManage(project) {
+		canDeleteBranch, err = p.store.HasDeletableRuns(ctx, project.Slug, branch)
+		if err != nil {
+			p.deny(w, r, http.StatusInternalServerError, msgListReports)
+			return
+		}
+	}
+	_, latestErr := p.store.Latest(ctx, project.Slug, cmp.Or(branch, project.DefaultBranch))
 	p.render(w, r, "project", page{
-		Title:         project.Name,
-		Project:       project,
-		Runs:          runs,
-		Branch:        branch,
-		Branches:      branches,
-		Before:        next,
-		CurrentBefore: before,
-		LatestError:   latestError,
-		ProjectLinks:  links,
-		Status:        status,
+		CanDeleteBranch: canDeleteBranch,
+		HasLatest:       latestErr == nil,
+		Title:           project.Name,
+		Project:         project,
+		Runs:            runs,
+		Branch:          branch,
+		Branches:        branches,
+		Before:          next,
+		CurrentBefore:   before,
+		LatestError:     latestError,
+		ProjectLinks:    links,
+		Status:          status,
 	})
 }
 
@@ -114,10 +126,7 @@ func (p *Portal) latestURL(ctx context.Context, slug, branch string) (string, er
 	if err != nil || project.Deleting {
 		return "", fail(http.StatusNotFound, "project not found")
 	}
-	if branch == "" {
-		branch = project.DefaultBranch
-	}
-	run, err := p.store.Latest(ctx, project.Slug, branch)
+	run, err := p.store.Latest(ctx, project.Slug, cmp.Or(branch, project.DefaultBranch))
 	if errors.Is(err, store.ErrNotFound) {
 		return "", fail(http.StatusNotFound, "no published report for this branch")
 	}

@@ -14,10 +14,7 @@ const docsCSP = "default-src 'self'; " +
 	"style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " +
 	"object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
-var (
-	openAPISpec = mustSpec()
-	docsHTML    = mustRead("web/docs.html")
-)
+var openAPISpec = mustSpec()
 
 // mustSpec returns the contract embedded by oapi-codegen as JSON.
 func mustSpec() []byte {
@@ -44,8 +41,7 @@ func (p *Portal) openAPI(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(spec))
 }
 
-func docsPage(w http.ResponseWriter, _ *http.Request) {
+func (p *Portal) docsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", docsCSP)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(docsHTML)
+	p.render(w, r, "docs", page{})
 }

@@ -173,6 +173,7 @@ button:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 20px;
+  margin-bottom: 30px;
 }
 .card,
 .panel {
@@ -285,6 +286,10 @@ textarea {
   min-height: 76px;
   margin-top: 20px;
 }
+/* The last project card can disappear after deletion polling. */
+.grid > .card ~ .empty {
+  display: none;
+}
 .empty {
   padding: 45px;
   text-align: center;
@@ -309,6 +314,16 @@ textarea {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+/* Let long branch names shrink without pushing Filter off the row. */
+.section-title .inline {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.section-title select {
+  min-width: 0;
+  width: auto;
 }
 label {
   display: grid;
@@ -346,6 +361,64 @@ label small {
   align-items: center;
   gap: 8px;
   align-self: center;
+}
+.project-settings {
+  overflow-wrap: anywhere;
+}
+.project-settings small,
+.project-settings summary,
+.publishing-setting p {
+  font-size: 13px;
+}
+.slug-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.slug-field label {
+  color: var(--ink);
+}
+.slug-field input {
+  font-weight: 600;
+}
+.slug-error {
+  display: none;
+}
+#project-slug:invalid:not(:placeholder-shown) {
+  border-color: var(--red);
+}
+#project-slug:invalid:not(:placeholder-shown) + #slug-help .slug-error {
+  display: block;
+  color: var(--red);
+  font-weight: 600;
+}
+.project-settings details {
+  margin-top: -10px;
+}
+.project-settings summary {
+  color: var(--accent);
+}
+.project-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 20px;
+}
+.project-fields label {
+  min-width: 0;
+}
+.publishing-setting {
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.publishing-setting input {
+  flex-shrink: 0;
+  margin: 0;
+}
+.publishing-setting p {
+  margin: 4px 0 0 25px;
+  color: var(--muted);
 }
 .columns {
   display: grid;
@@ -596,6 +669,7 @@ h1,
 .card h2,
 .card .mono,
 .eyebrow,
+details.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;
 }
