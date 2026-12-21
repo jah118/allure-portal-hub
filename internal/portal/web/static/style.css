@@ -315,8 +315,14 @@ textarea {
   gap: 10px;
   flex-wrap: wrap;
 }
-/* Keep the branch filter beside its button instead of filling the row. */
-.inline select {
+/* Let long branch names shrink without pushing Filter off the row. */
+.section-title .inline {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.section-title select {
+  min-width: 0;
   width: auto;
 }
 label {
