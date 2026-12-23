@@ -659,15 +659,18 @@ dialog::backdrop {
   background: #151a2e80;
 }
 
-/* Keep valid project identifiers inside narrow cards and headings. */
+/* Keep valid project identifiers and usernames inside narrow cards, headings and the header. */
 .grid > *,
 .heading > *,
 .card-footer > * {
   min-width: 0;
 }
 h1,
+nav .muted,
 .card h2,
+.card p,
 .card .mono,
+.heading p,
 .eyebrow,
 details.panel p,
 .project-switcher summary {
