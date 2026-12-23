@@ -293,7 +293,10 @@ func TestPortalAuthorizationAndTemplates(t *testing.T) {
 		portal.ServeHTTP(w, r)
 		return w
 	}
-	for _, p := range []string{"/", "/p/one", "/admin", "/admin/projects/new", "/admin/projects/one", "/login"} {
+	if w := request(portal, "GET", "/login", "", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="password"`) {
+		t.Error("anonymous visitors should see the sign-in form")
+	}
+	for _, p := range []string{"/", "/p/one", "/admin", "/admin/projects/new", "/admin/projects/one"} {
 		w := do("GET", p, "", "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "Allure") {
 			t.Fatalf("render %s: %d %s", p, w.Code, w.Body)

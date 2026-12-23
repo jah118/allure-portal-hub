@@ -15,7 +15,15 @@
 <body>
 <header class="docs-header">
     <a href="/">Allure Portal Hub</a>
-    <nav aria-label="API navigation"><a href="/">Projects</a><a href="/login">Sign in</a><a href="/openapi.json">Download OpenAPI</a></nav>
+    <nav aria-label="API navigation">
+        <a href="/">Projects</a>
+        {{- if .Session.User.ID}}
+        <a href="/admin">Manage</a>
+        {{- else}}
+        <a href="/login">Sign in</a>
+        {{- end}}
+        <a href="/openapi.json">Download OpenAPI</a>
+    </nav>
 </header>
 <p class="docs-intro">API reference with request examples. Use a command-line client for authenticated calls and uploads to the separate report origin.</p>
 <noscript>JavaScript is required for the reference viewer. The OpenAPI download above is always available.</noscript>

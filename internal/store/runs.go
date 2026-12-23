@@ -183,6 +183,14 @@ func (s *Store) Summary(ctx context.Context, id string, v model.Summary, m model
 		string(summary), string(meta), time.Now().Unix(), id))
 }
 
+// HasDeletableRuns checks the entire branch, including reports outside the current page.
+func (s *Store) HasDeletableRuns(ctx context.Context, slug, branch string) (bool, error) {
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM reports WHERE project_slug=? AND branch=?
+		AND state NOT IN ('deleted','expired','deleting'))`, slug, branch).Scan(&exists)
+	return exists, err
+}
+
 // HasOlderRuns checks whether a history page has a successor.
 func (s *Store) HasOlderRuns(ctx context.Context, slug, branch string, before int64) (bool, error) {
 	var exists bool

@@ -17,16 +17,18 @@ func TestRenderedBranchLinksKeepOriginalBranch(t *testing.T) {
 		t.Run(branch, func(t *testing.T) {
 			var rendered bytes.Buffer
 			data := page{
-				Project: model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
-				Branch:  branch,
-				Before:  21,
-				Runs:    []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
+				Project:       model.Project{Slug: "sample", RepositoryURL: "https://github.com/team/repo"},
+				Branch:        branch,
+				HasLatest:     true,
+				Before:        21,
+				CurrentBefore: 42,
+				Runs:          []model.Run{{ID: "report-one", Branch: branch, State: model.StateReady}},
 			}
 			if err := renderView(&rendered, "project", data); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(rendered.String(), ">View branch ↗</a>") || !strings.Contains(rendered.String(), ">Filter reports</a>") {
-				t.Fatal("branch navigation and report filtering must have separate labels")
+			if !strings.Contains(rendered.String(), ">View branch ↗</a>") {
+				t.Fatal("missing forge branch link")
 			}
 			seen := map[string]bool{}
 			for _, match := range regexp.MustCompile(`(?:href|data-latest)="([^"]+)"`).FindAllStringSubmatch(rendered.String(), -1) {
@@ -72,11 +74,15 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 	for view, want := range map[string]int{"edit": 3, "project": 2} {
 		var rendered bytes.Buffer
 		data := page{
-			Project: p,
-			Session: model.Session{User: u},
-			Branch:  "main",
-			Tokens:  []model.Token{{ID: "token", Name: "steno"}},
-			Runs:    []model.Run{{ID: "report", State: model.StateReady}},
+			Project:         p,
+			Session:         model.Session{User: u},
+			Branch:          "main",
+			CanDeleteBranch: true,
+			Tokens:          []model.Token{{ID: "token", Name: "steno"}},
+			Runs: []model.Run{
+				{ID: "report", State: model.StateReady},
+				{ID: "pending", State: model.StateDeleting},
+			},
 		}
 		if err := renderView(&rendered, view, data); err != nil {
 			t.Fatal(err)
@@ -91,8 +97,28 @@ func TestDestructiveFormsRequireConfirmation(t *testing.T) {
 				t.Errorf("destructive form has no confirmation: %s", form)
 			}
 		}
+		if strings.Contains(rendered.String(), "/reports/pending/delete") {
+			t.Error("pending deletion still offers Delete")
+		}
 		if count != want {
 			t.Errorf("%s: got %d destructive forms, want %d", view, count, want)
+		}
+	}
+}
+
+func TestEditPagePublishingSetting(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		var rendered bytes.Buffer
+		data := page{Session: model.Session{User: model.User{ID: "owner"}}, Project: model.Project{Enabled: enabled}}
+		if err := renderView(&rendered, "edit", data); err != nil {
+			t.Fatal(err)
+		}
+		input := regexp.MustCompile(`<input [^>]*name="enabled"[^>]*>`).FindString(rendered.String())
+		if !strings.Contains(input, `aria-describedby="publishing-help"`) || !strings.Contains(rendered.String(), `id="publishing-help"`) {
+			t.Error("publishing checkbox must point to its help text")
+		}
+		if strings.Contains(input, "checked") != enabled {
+			t.Errorf("enabled=%t, got %s", enabled, input)
 		}
 	}
 }
@@ -163,5 +189,83 @@ func TestReportLabels(t *testing.T) {
 	date := templateFuncs["date"].(func(int64) string)
 	if date(0) != "Never" || date(86400) != "02 Jan 1970 · 00:00 UTC" {
 		t.Errorf("date: %q %q", date(0), date(86400))
+	}
+}
+
+func TestEmptyProjectNavigation(t *testing.T) {
+	data := page{Project: model.Project{Slug: "sample", OwnerID: "owner"}, Branch: "missing"}
+	data.Session.User.ID = "owner"
+	var b bytes.Buffer
+	if err := renderView(&b, "project", data); err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{"data-latest", "/branches/delete", "<table>", "Publish from CI"} {
+		if strings.Contains(b.String(), unwanted) {
+			t.Errorf("empty history contains %q", unwanted)
+		}
+	}
+	for _, want := range []string{"CI publishing is paused", "Show all branches"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("empty history missing %q", want)
+		}
+	}
+}
+
+func TestHomeEmptyStates(t *testing.T) {
+	for _, tc := range []struct {
+		data page
+		want string
+	}{
+		{page{Query: "missing"}, "Clear search"},
+		{page{Projects: []projectCard{{Project: model.Project{Enabled: true, DefaultBranch: "develop"}}}}, "No published report on"},
+		{page{Projects: []projectCard{{Project: model.Project{DefaultBranch: "develop"}}}}, "No published report on"},
+		{page{}, "No projects yet"},
+		{page{Projects: []projectCard{{Project: model.Project{Slug: "sample"}}}}, "Publishing paused"},
+		{page{Projects: []projectCard{{Latest: &model.Run{State: model.StateReady}}}}, "Publishing paused"},
+	} {
+		var b bytes.Buffer
+		if err := renderView(&b, "home", tc.data); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), tc.want) || strings.Contains(b.String(), "connect a CI pipeline") || strings.Contains(b.String(), "Connect your CI pipeline") {
+			t.Errorf("expected %q without CI setup instructions", tc.want)
+		}
+	}
+}
+
+func TestPortalStylesheetVersion(t *testing.T) {
+	var b bytes.Buffer
+	if err := renderView(&b, "home", page{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `href="/style.css?v=`+styleVersion+`"`) {
+		t.Error("portal layout must request the current stylesheet")
+	}
+}
+
+func TestResultCounts(t *testing.T) {
+	passed := &model.Run{State: model.StateReady, Branch: "main", Summary: model.Summary{Passed: 1, Total: 1}}
+	var b bytes.Buffer
+	if err := renderView(&b, "home", page{Projects: []projectCard{{Project: model.Project{Enabled: true}, Latest: passed}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "1 <small>test</small>") || strings.Contains(b.String(), `class="failures"`) {
+		t.Error("a passing single test must use the singular and no failure color")
+	}
+	b.Reset()
+	failed := *passed
+	failed.Summary = model.Summary{Failed: 1, Total: 1}
+	if err := renderView(&b, "project", page{Project: model.Project{Slug: "app"}, Branch: "main", Runs: []model.Run{failed}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `class="failures"`) || strings.Contains(b.String(), "Filter reports") {
+		t.Error("failures need the failure color, and a filtered history needs no filter links")
+	}
+	b.Reset()
+	if err := renderView(&b, "project", page{Project: model.Project{Slug: "app"}, Runs: []model.Run{failed}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `href="/p/app?branch=main" aria-label="Filter reports for branch main">Filter reports</a>`) {
+		t.Error("unfiltered history must link each branch to its reports")
 	}
 }

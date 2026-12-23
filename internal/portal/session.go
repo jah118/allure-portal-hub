@@ -16,6 +16,10 @@ import (
 )
 
 func (p *Portal) loginPage(w http.ResponseWriter, r *http.Request) {
+	if session(r).User.ID != "" {
+		http.Redirect(w, r, loginReturnPath(r.URL.Query().Get("next")), http.StatusSeeOther)
+		return
+	}
 	p.render(w, r, "login", page{Title: "Sign in"})
 }
 

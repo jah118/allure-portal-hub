@@ -291,7 +291,10 @@ test("project slug pattern rejects invalid input with HTML Unicode-set semantics
     new URL("../../internal/portal/web/templates/edit.html", import.meta.url),
     "utf8",
   );
-  const pattern = new RegExp(`^(?:${html.match(/pattern="([^"]+)"/)[1]})$`, "v");
+  const input = html.match(/<input [^>]*name="slug"[^>]*>/)[0];
+  assert.match(input, /aria-describedby="slug-help"/);
+  assert.match(html, /id="slug-help" aria-live="polite"/);
+  const pattern = new RegExp(`^(?:${input.match(/pattern="([^"]+)"/)[1]})$`, "v");
   for (const value of ["checkout-api", "a", "a".repeat(63)]) assert.ok(pattern.test(value));
   for (const value of ["INVALID slug!", "-first", "a".repeat(64), ""])
     assert.equal(pattern.test(value), false);

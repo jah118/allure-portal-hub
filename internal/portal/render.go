@@ -2,7 +2,9 @@ package portal
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"fmt"
 	"html/template"
 	"io"
 	"log/slog"
@@ -24,10 +26,15 @@ var views = func() map[string]*template.Template {
 	for _, name := range []string{"home", "login", "project", "admin", "edit", "token", "error"} {
 		views[name] = template.Must(template.Must(layout.Clone()).ParseFS(web, "web/templates/"+name+".html"))
 	}
+	// The API viewer has its own layout to isolate its styles from the portal.
+	views["docs"] = template.Must(template.ParseFS(web, "web/docs.html"))
 	return views
 }()
 
+var styleVersion = fmt.Sprintf("%x", sha256.Sum256(mustRead("web/static/style.css")))
+
 var templateFuncs = template.FuncMap{
+	"styleVersion": func() string { return styleVersion },
 	"date": func(v int64) string {
 		if v == 0 {
 			return "Never"
@@ -90,7 +97,7 @@ func publicationNote(r model.Run) string {
 	case model.StateFailed:
 		return "Check the CI build and retry the publisher. The previous successful report remains available."
 	case model.StateExpired:
-		return "The report is no longer in Storage. Publish a new run to replace it."
+		return "The report is no longer in Storage. Its history entry remains visible."
 	case model.StateDeleting:
 		return "Deletion is pending. The hub retries automatically."
 	default:
@@ -127,13 +134,15 @@ type page struct {
 	NewUser    model.User
 
 	// project
-	Project      model.Project
-	Runs         []model.Run
-	Branch       string
-	Branches     []string
-	Before       int64
-	LatestError  string
-	ProjectLinks []model.Project
+	Project         model.Project
+	Runs            []model.Run
+	Branch          string
+	Branches        []string
+	Before          int64
+	CanDeleteBranch bool
+	HasLatest       bool
+	LatestError     string
+	ProjectLinks    []model.Project
 
 	// edit and token
 	CreateProject   bool

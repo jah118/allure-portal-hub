@@ -87,7 +87,7 @@ func TestHistoryPaginationBoundary(t *testing.T) {
 
 func TestHistoryContextAndCountsRendered(t *testing.T) {
 	var b bytes.Buffer
-	data := page{Project: model.Project{Slug: "sample", DefaultBranch: "main"}, Session: model.Session{User: model.User{ID: "admin", Role: model.RoleAdmin}}, Branch: "feature/a+b", CurrentBefore: 42, Runs: []model.Run{{ID: "run", State: model.StateReady, Summary: model.Summary{Total: 10, Passed: 7, Skipped: 2, Unknown: 1}}}}
+	data := page{Project: model.Project{Slug: "sample", DefaultBranch: "main"}, Session: model.Session{User: model.User{ID: "admin", Role: model.RoleAdmin}}, Branch: "feature/a+b", HasLatest: true, CurrentBefore: 42, Runs: []model.Run{{ID: "run", State: model.StateReady, Summary: model.Summary{Total: 10, Passed: 7, Skipped: 2, Unknown: 1}}}}
 	if err := renderView(&b, "project", data); err != nil {
 		t.Fatal(err)
 	}
