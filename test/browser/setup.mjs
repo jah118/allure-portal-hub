@@ -14,8 +14,10 @@ const local = join(root, ".local");
 const defaultResults = join(local, "allure-results/browser");
 export const allureResults = process.env.ALLURE_RESULTS_DIR || defaultResults;
 
+// Enough for the first run to download Storage, but a stalled Docker must not block cleanup.
+const timeout = 10 * 60_000;
 const run = (command, args) =>
-  promisify(execFile)(command, args, { cwd: root, windowsHide: true, maxBuffer: 1 << 26 });
+  promisify(execFile)(command, args, { cwd: root, windowsHide: true, maxBuffer: 1 << 26, timeout });
 
 async function port() {
   const server = createServer().listen(0, "127.0.0.1");

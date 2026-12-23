@@ -56,6 +56,8 @@ npx playwright install chromium
 npm run test:browser
 ```
 
+On Linux, add `--with-deps` to also install the system libraries Chromium needs.
+
 The suite builds the hub and starts Storage in Docker on free ports. To debug a failure, open its trace
 with the `npx playwright show-trace` command printed below it, or read the hub's log in
 `.local/browser-results/hub.log`. In CI, both are in the `browser-results` artifact for 7 days.
