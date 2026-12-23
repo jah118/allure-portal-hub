@@ -674,7 +674,8 @@ details.panel p,
   overflow-wrap: anywhere;
 }
 
-.actions .button {
+.actions .button,
+details.panel .danger {
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
