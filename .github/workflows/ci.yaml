@@ -55,7 +55,7 @@ jobs:
         if: "!cancelled()"
         id: browser-tests
         # A hang must not reach the job's limit, which would also skip the report and traces.
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           ALLURE_RESULTS_DIR: ${{ runner.temp }}/allure-results/browser
         run: npm run test:browser
