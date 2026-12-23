@@ -21,7 +21,7 @@
     "allure": "3.34.1"
   },
   "devDependencies": {
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "allure-node-test": "3.16.0",
     "prettier": "3.10.3",
     "wrangler": "^4.173.1"

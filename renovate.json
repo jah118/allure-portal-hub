@@ -67,6 +67,12 @@
       "enabled": false
     },
     {
+      "description": "Dependabot ignores setup-node's node-version, so Renovate updates it everywhere",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node"],
+      "enabled": true
+    },
+    {
       "groupName": "container images",
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["minor", "patch", "digest"]
