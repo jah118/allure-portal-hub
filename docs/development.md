@@ -37,6 +37,7 @@ For the complete container stack, use `docker compose up --build -d` instead.
 
 | Command                    | Checks                                                                                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run test:browser`     | Main workflows, dialogs, forms and page layout in Chromium                                           |
 | `npm run test:containers`  | Image builds, Compose health, publishing, Gitea comments, permissions, sessions, restart, revocation |
 | `npm run test:concurrency` | Concurrent readers and publishers; [measurements and limits](concurrency-testing.md)                 |
 | `npm run test:integration` | Native Storage, report history, retention, portable output, paired backup/restore                    |
@@ -45,6 +46,25 @@ These suites use disposable data. Concurrency logs remain in `.local/concurrency
 They generate reports from test fixtures; they do not run Java/.NET test runtimes.
 The container suite uses real Gitea comments, simulated CI variables, and a fake GitLab note API.
 It does not run hosted CI runners or GitHub Actions.
+
+### Browser tests
+
+Install Chromium once, and again after Playwright updates:
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:browser
+```
+
+The suite builds the hub and starts Storage in Docker on free ports. To debug a failure, open its trace
+with the `npx playwright show-trace` command printed below it, or read the hub's log in
+`.local/browser-results/hub.log`. In CI, both are in the `browser-results` artifact for 7 days.
+
+To read the last run as an Allure report, generate it and open `.local/allure-report/index.html`:
+
+```sh
+npx allure awesome --single-file --output .local/allure-report .local/allure-results/browser
+```
 
 ### Prepare native Storage
 
@@ -108,10 +128,10 @@ CI examples. Both use manual review.
 
 See [releasing](releasing.md) to publish images.
 
-### Unit test reports
+### Test reports
 
 The Actions run summary links to one standalone Allure HTML report for the Go and Node unit
-tests. Open it in the browser from the summary or download it within 30 days.
+tests and the browser tests. Open it in the browser from the summary or download it within 30 days.
 
 [Allure Pages](../.github/workflows/allure-pages.yaml) publishes one report after a successful
 push CI run whose commit still matches the tip of `main`. Before enabling the site, check that
@@ -120,6 +140,3 @@ attachments, for public exposure. Select **GitHub Actions** as the Pages source 
 repository Actions variable `ALLURE_REPORT_PAGES` to `true`. The deployment environment shows the
 site URL once a deployment succeeds. The site also serves `coverage.json`, the Go coverage
 behind the README badge.
-
-A future [Playwright suite](https://allurereport.org/docs/playwright/) can write results and
-attachments to a third temporary directory and pass it to the same Allure command.

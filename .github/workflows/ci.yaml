@@ -15,7 +15,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -48,6 +48,24 @@ jobs:
         env:
           ALLURE_RESULTS_DIR: ${{ runner.temp }}/allure-results/node
         run: npm run test:ci
+      - name: Install Chromium
+        if: "!cancelled()"
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Run browser tests
+        if: "!cancelled()"
+        id: browser-tests
+        env:
+          ALLURE_RESULTS_DIR: ${{ runner.temp }}/allure-results/browser
+        run: npm run test:browser
+      - name: Upload browser traces
+        if: ${{ !cancelled() && steps.browser-tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-results
+          path: .local/browser-results
+          include-hidden-files: true
+          retention-days: 7
+          overwrite: true
       - name: Generate combined Allure report
         if: "!cancelled()"
         id: report
@@ -55,6 +73,7 @@ jobs:
           results=()
           go_results="$RUNNER_TEMP/allure-results/go"
           node_results="$RUNNER_TEMP/allure-results/node"
+          browser_results="$RUNNER_TEMP/allure-results/browser"
           if grep -q '<testcase ' "$go_results/go-junit.xml" 2>/dev/null; then
             results+=("$go_results")
             echo "go=true" >> "$GITHUB_OUTPUT"
@@ -63,8 +82,12 @@ jobs:
             results+=("$node_results")
             echo "node=true" >> "$GITHUB_OUTPUT"
           fi
+          if compgen -G "$browser_results/*-result.json" >/dev/null; then
+            results+=("$browser_results")
+            echo "browser=true" >> "$GITHUB_OUTPUT"
+          fi
           if (( ${#results[@]} )); then
-            npx --no-install allure awesome --single-file --name 'Unit tests' \
+            npx --no-install allure awesome --single-file --name 'Tests' \
               --output "$RUNNER_TEMP/allure-report" "${results[@]}"
             mv "$RUNNER_TEMP/allure-report/index.html" "$RUNNER_TEMP/allure-report/allure-report.html"
             echo "html=true" >> "$GITHUB_OUTPUT"
@@ -80,18 +103,20 @@ jobs:
           retention-days: 30
           overwrite: true
           if-no-files-found: error
-      - name: Summarize unit tests
+      - name: Summarize tests
         if: "!cancelled()"
         env:
           GO_RESULTS: ${{ steps.report.outputs.go }}
           NODE_RESULTS: ${{ steps.report.outputs.node }}
+          BROWSER_RESULTS: ${{ steps.report.outputs.browser }}
           GO_OUTCOME: ${{ steps.go-tests.outcome }}
           NODE_OUTCOME: ${{ steps.node-tests.outcome }}
+          BROWSER_OUTCOME: ${{ steps.browser-tests.outcome }}
           REPORT_URL: ${{ steps.html.outputs.artifact-url }}
         run: |
           summary="$RUNNER_TEMP/allure-report/summary.json"
           {
-            echo '## Unit tests'
+            echo '## Tests'
             echo
             if [[ -s "$summary" ]]; then
               jq -j '.stats | "**\(.total) tests** · \(.passed // 0) passed · \(.failed // 0) failed · \(.broken // 0) broken · \(.skipped // 0) skipped · \(.unknown // 0) unknown"' "$summary"
@@ -107,10 +132,12 @@ jobs:
               printf -- '- Go coverage: %s of statements\n' "$(go tool cover -func="$RUNNER_TEMP/go-cover.out" | awk 'END {print $NF}')"
             fi
             printf -- '- Node suite: %s\n' "$NODE_OUTCOME"
+            printf -- '- Browser suite: %s\n' "$BROWSER_OUTCOME"
             if [[ "$GO_RESULTS" != true ]]; then echo '- Go results missing.'; fi
             if [[ "$NODE_RESULTS" != true ]]; then echo '- Node results missing.'; fi
+            if [[ "$BROWSER_RESULTS" != true ]]; then echo '- Browser results missing.'; fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$GO_RESULTS" == true && "$NODE_RESULTS" == true ]]
+          [[ "$GO_RESULTS" == true && "$NODE_RESULTS" == true && "$BROWSER_RESULTS" == true ]]
       # Allure Pages publishes this next to the report for the README's coverage badge.
       - name: Write coverage badge
         if: ${{ !cancelled() && github.event_name == 'push' }}

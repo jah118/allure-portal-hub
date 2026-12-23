@@ -116,6 +116,10 @@ fuzz: ## Fuzz every Go fuzz target for FUZZTIME each (default 30s)
 test-integration: build ## Publish real reports to a built Storage checkout (see README)
 	npm run test:integration
 
+.PHONY: test-browser
+test-browser: ## Click through the UI in Chromium (needs Docker)
+	npm run test:browser
+
 .PHONY: test-containers
 test-containers: ## Verify the Docker images and Compose deployment end to end
 	npm run test:containers
