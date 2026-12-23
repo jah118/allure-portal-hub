@@ -37,11 +37,15 @@ test.describe("Session", () => {
       await navigation.getByRole("link", { name: "Manage" }).click();
       await expect(visitor.getByRole("heading", { name: "Administration" })).toBeVisible();
     });
-    await step("Sign out; managing then asks to sign in", async () => {
+    await step("Sign out", async () => {
       await navigation.getByRole("button", { name: "Sign out" }).click();
       await expect(navigation.getByRole("link", { name: "Manage" })).toBeHidden();
-      await visitor.goto("/admin");
+    });
+    await step("Open a management page, which asks to sign in first", async () => {
+      await visitor.goto("/admin/projects/new");
       await expect(visitor.getByRole("heading", { name: "Welcome back." })).toBeVisible();
+      await signIn(visitor, account);
+      await expect(visitor.getByRole("heading", { name: "Create a project" })).toBeVisible();
     });
   });
 });
@@ -63,6 +67,7 @@ test.describe("Project", () => {
     };
     const publishing = page.getByLabel("Allow CI to publish reports");
     const save = page.getByRole("button", { name: "Save settings" });
+    let token;
 
     await step("Create a project", async () => {
       await page.goto("/");
@@ -71,6 +76,7 @@ test.describe("Project", () => {
       await page.getByLabel("Project slug").fill(project.slug);
       await page.getByRole("button", { name: "Create project" }).click();
       await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+      token = await portal.createToken(project);
     });
     await step("Find it with search", async () => {
       await search();
@@ -85,6 +91,7 @@ test.describe("Project", () => {
       await save.click();
       await expect(page.getByRole("heading", { name: `Renamed ${project.slug}` })).toBeVisible();
       await expect(publishing).not.toHaveAttribute("checked");
+      expect(await portal.accepts(token)).toBe(false);
       await search();
       await expect(found).toContainText("No published report on trunk");
       await expect(found).toContainText("Publishing paused");
@@ -94,6 +101,7 @@ test.describe("Project", () => {
       await publishing.check();
       await save.click();
       await expect(publishing).toHaveAttribute("checked");
+      expect(await portal.accepts(token)).toBe(true);
       await search();
       await expect(found).not.toContainText("Publishing paused");
     });
@@ -188,6 +196,43 @@ test.describe("Reports", () => {
   });
 });
 
+test.describe("CI details", () => {
+  test("show the results and links of a build", async ({ page, portal }) => {
+    const repositoryUrl = "https://github.com/team/app";
+    const build = "https://ci.example/build/7";
+    const pull = `${repositoryUrl}/pull/12`;
+    const project = await portal.createProject({ repositoryUrl });
+    await portal.publish(await portal.createToken(project), {
+      stats: { passed: 2, failed: 1, broken: 1, skipped: 1, total: 5 },
+      ci: {
+        pipelineRunUrl: build,
+        pullRequest: { id: "12", url: pull },
+        targetBranch: "release",
+      },
+    });
+    const run = page.getByRole("row").filter({ hasText: "Nightly" });
+
+    await step("The project card shows the latest results", async () => {
+      await page.goto(`/?q=${project.slug}`);
+      const found = card(page, project);
+      await expect(found.getByText("failures", { exact: true })).toBeVisible();
+      for (const text of ["5 tests", "2 passed", "1 failed · 1 broken", "1 skipped"])
+        await expect(found).toContainText(text);
+      await found.getByRole("link", { name: "View reports" }).click();
+    });
+    await step("The report history links to the build, pull request and branch", async () => {
+      const links = {
+        "CI build": build,
+        "PR #12": pull,
+        "View branch": `${repositoryUrl}/tree/main`,
+      };
+      for (const [name, url] of Object.entries(links))
+        await expect(run.getByRole("link", { name })).toHaveAttribute("href", url);
+      await expect(run).toContainText("→ release");
+    });
+  });
+});
+
 test.describe("People", () => {
   test("add, reset, promote and disable a person", async ({ page, visitor, portal }) => {
     const account = { username: portal.unique("dev"), password: randomUUID() };
@@ -213,6 +258,18 @@ test.describe("People", () => {
       await signIn(visitor, account);
       await expect(visitor.getByRole("heading", { name: "Administration" })).toBeVisible();
       await expect(people).toBeHidden();
+    });
+    await step("Give them a project, which they can then manage", async () => {
+      const project = await portal.createProject();
+      const owner = page.getByLabel("Owner");
+      await page.goto(`/admin/projects/${project.slug}`);
+      await owner.selectOption(account.username);
+      await page.getByRole("button", { name: "Save settings" }).click();
+      const selected = owner.getByRole("option", { name: account.username });
+      await expect(selected).toHaveAttribute("selected");
+      await visitor.reload();
+      await expect(card(visitor, project).getByRole("link", { name: "Manage" })).toBeVisible();
+      await page.goto("/admin");
     });
     await step("Reset their password, which ends their session", async () => {
       account.password = randomUUID();
@@ -267,8 +324,13 @@ test.describe("Shared token", () => {
       expect(await portal.accepts(second)).toBe(true);
       expect(await portal.accepts(first)).toBe(false);
     });
-    await step("Revoke it; no token works", async () => {
+    await step("Publish with it, which creates the project", async () => {
+      const project = { slug: portal.unique("team-app") };
+      await portal.publish(second, { repo: project.slug });
       await back.click();
+      await expect(card(page, project)).toContainText("1 report · Unclaimed");
+    });
+    await step("Revoke it; no token works", async () => {
       const revoke = page.getByRole("button", { name: "Revoke" });
       await confirm(page, revoke, "Revoke the shared token?");
       await expect(page.getByText("No token is active.")).toBeVisible();

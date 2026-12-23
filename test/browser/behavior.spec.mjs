@@ -72,6 +72,29 @@ test("the project switcher filters, closes and keeps its filter", async ({ page,
   await expect(page.getByText("No projects found.")).toBeVisible();
 });
 
+test("Latest opens the newest report of the chosen branch", async ({ page, context, portal }) => {
+  const branch = "feature/a&b";
+  const project = await portal.createProject();
+  const token = await portal.createToken(project);
+  await portal.publish(token, { branch });
+  const newest = await portal.publish(token, { branch });
+  await portal.publish(token);
+  const viewer = `${process.env.HUB_REPORTS_URL}/-/view/${newest}`;
+  const latest = page.getByRole("link", { name: `Latest on ${branch}` });
+  await page.goto(`/p/${project.slug}?branch=${encodeURIComponent(branch)}`);
+
+  // Ctrl or Cmd still opens a new tab, although the page handles ordinary clicks itself.
+  const tab = context.waitForEvent("page");
+  await latest.click({ modifiers: ["ControlOrMeta"] });
+  await expect(await tab).toHaveURL(viewer);
+
+  await latest.click();
+  await expect(page).toHaveURL(viewer);
+  await expect(
+    page.frameLocator("iframe").getByRole("heading", { name: "Overview" }),
+  ).toBeVisible();
+});
+
 test("a missing latest report opens a modal", async ({ page, portal }) => {
   const project = await portal.createProject();
   const id = await portal.publish(await portal.createToken(project));

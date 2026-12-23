@@ -1,53 +1,59 @@
-import { expect, test } from "./fixtures.mjs";
+import { expect, signIn, test } from "./fixtures.mjs";
 
 // The longest names the hub accepts, without a space to wrap at.
 const name = "LongProjectName".repeat(14).slice(0, 200);
 const branch = `feature/${"long-branch-name-".repeat(15)}`.slice(0, 250);
+const username = "LongUserName".repeat(5).slice(0, 55);
+const height = 800;
 
-for (const width of [375, 1280]) {
+// 768 is just above the breakpoint, where the desktop layout has the least room.
+for (const width of [320, 375, 768, 1280]) {
   test(`long names fit a ${width}px wide page`, async ({ page, visitor, portal }) => {
-    const project = await portal.createProject({ name, defaultBranch: branch });
+    const owner = await portal.createDeveloper(username);
+    const project = await portal.createProject({ name, defaultBranch: branch, ownerId: owner.id });
     const id = await portal.publish(await portal.createToken(project), { branch, name });
+    const card = (target) => target.getByRole("article").filter({ hasText: project.slug });
+
+    // Opens every collapsed section, then compares the widths of the page and the window.
     // Soft, so one run lists every page that is too wide.
-    const fits = (target, label) =>
+    const fits = (label, content) =>
       test.step(label, async () => {
-        const [content, viewport] = await target.evaluate(() => {
+        await expect(content).toBeVisible();
+        const [actual, available] = await content.page().evaluate(() => {
+          for (const section of document.querySelectorAll("details")) section.open = true;
           const { scrollWidth, clientWidth } = document.documentElement;
           return [scrollWidth, clientWidth];
         });
-        expect.soft(content, `${label}: content width`).toBeLessThanOrEqual(viewport);
+        expect.soft(actual, `${label}: content width`).toBeLessThanOrEqual(available);
       });
 
-    for (const target of [page, visitor]) await target.setViewportSize({ width, height: 800 });
+    for (const target of [page, visitor]) await target.setViewportSize({ width, height });
     await page.goto(`/?q=${project.slug}`);
-    await expect(page.getByRole("article")).toHaveCount(1);
-    await fits(page, "Home");
-
+    await fits("Home", card(page));
     await page.goto(`/p/${project.slug}`);
-    await fits(page, "Project");
-    await page.getByText("Switch project").click();
-    await expect(page.getByLabel("Find a project")).toBeVisible();
-    await fits(page, "Project switcher");
+    await fits("Project", page.getByRole("table"));
     await page.goto(`/p/${project.slug}?branch=${encodeURIComponent(branch)}`);
-    await page.getByText("Delete all reports on this branch").click();
-    await expect(page.getByRole("button", { name: "Delete branch reports" })).toBeVisible();
-    await fits(page, "Project filtered by branch");
+    await fits("Project filtered by branch", page.getByText("Delete all reports on this branch"));
 
     await page.goto(`/admin/projects/${project.slug}`);
-    await page.getByText("Delete project", { exact: true }).click();
-    await expect(page.getByRole("button", { name: `Delete ${name}` })).toBeVisible();
-    await fits(page, "Settings");
-
+    await page.getByLabel("Token name").fill("t".repeat(100));
+    await page.getByRole("button", { name: "Create token" }).click();
+    await fits("New token", page.getByRole("heading", { name: "Your CI token" }));
+    await page.getByRole("link", { name: "Back to project settings" }).click();
+    await fits("Settings", page.getByText("Delete project", { exact: true }));
+    await page.goto("/admin/projects/new");
+    await fits("Create a project", page.getByRole("heading", { name: "Create a project" }));
     await page.goto("/admin");
-    await expect(page.getByRole("article").filter({ hasText: project.slug })).toBeVisible();
-    await fits(page, "Administration");
+    await fits("Administration", card(page));
 
     await page.goto(`${process.env.HUB_REPORTS_URL}/-/view/${id}`);
-    await expect(page.getByText(branch)).toBeVisible();
-    await fits(page, "Report viewer");
+    await fits("Report viewer", page.getByText(branch));
+    const report = await page.locator("iframe").boundingBox();
+    expect.soft(report.y + report.height, "bottom of the report").toBeCloseTo(height, 0);
 
-    await visitor.goto("/login");
-    await expect(visitor.getByRole("heading", { name: "Welcome back." })).toBeVisible();
-    await fits(visitor, "Sign-in");
+    await visitor.goto("/admin");
+    await fits("Sign-in", visitor.getByRole("heading", { name: "Welcome back." }));
+    await signIn(visitor, owner);
+    await fits("Administration of a developer", card(visitor));
   });
 }

@@ -58,26 +58,26 @@ export const test = base.extend({
       async createToken({ slug }) {
         return (await admin("POST", `projects/${slug}/tokens`, { name: "CI" })).token;
       },
-      async createDeveloper() {
-        const account = { username: this.unique("dev"), password: randomUUID() };
+      async createDeveloper(name = "dev") {
+        const account = { username: this.unique(name), password: randomUUID() };
         const user = await admin("POST", "users", { ...account, role: "developer", enabled: true });
         return { ...user, ...account };
       },
       deleteReport: ({ slug }, id) => admin("DELETE", `projects/${slug}/reports/${id}`),
 
       // Publishes a two-page report the way the Allure CLI does and returns its ID.
-      async publish(token, { branch = "main", name = "Nightly" } = {}) {
+      async publish(token, { repo, branch = "main", name = "Nightly", stats, ci } = {}) {
         const id = randomUUID();
         const send = async (method, path, data) => {
           const headers = { Authorization: `Bearer ${token}` };
           const response = await publisher.fetch(`/api/reports${path}`, { method, headers, data });
           expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
         };
-        await send("POST", "", { reportUuid: id, branch, reportName: name });
+        await send("POST", "", { repo, reportUuid: id, branch, reportName: name });
         const files = {
           "index.html": `<!doctype html><h1>Overview</h1><a href="/${id}/details.html">Details</a>`,
           "details.html": "<!doctype html><h1>Test details</h1>",
-          "summary.json": JSON.stringify({ stats: { passed: 1, total: 1 } }),
+          "summary.json": JSON.stringify({ stats: stats ?? { passed: 1, total: 1 }, ci }),
         };
         for (const [path, body] of Object.entries(files))
           await send("PUT", `/${id}/files?path=${path}`, Buffer.from(body));
