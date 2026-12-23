@@ -115,6 +115,8 @@ services:
         registry['enable'] = false
         # run.mjs polls /-/readiness from the host, outside the default localhost-only allowlist.
         gitlab_rails['monitoring_whitelist'] = ['0.0.0.0/0', '::/0']
+        # Sidekiq otherwise blocks local webhooks for up to 60 s after run.mjs allows them.
+        gitlab_rails['application_settings_cache_seconds'] = 0
     # First-boot reconfigure can fail on a runit race; a second boot succeeds.
     restart: on-failure:3
     ports:
