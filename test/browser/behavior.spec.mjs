@@ -79,6 +79,7 @@ test("a missing latest report opens a modal", async ({ page, portal }) => {
   await portal.deleteReport(project, id);
   await page.getByRole("link", { name: "Latest on main" }).click();
   await expect(modal).toContainText("no published report for this branch");
+  await expect(page).toHaveURL(`/p/${project.slug}`);
   await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).toBeHidden();
 

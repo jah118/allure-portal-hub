@@ -13,8 +13,8 @@ export const test = base.extend({
 
   // Fails the test on any other uncaught error, or on content the page's security policy blocked.
   watch: async ({ allowedErrors }, use) => {
-    const errors = [];
-    await use((context) => {
+    await use(async (context, run) => {
+      const errors = [];
       context.on("weberror", (event) => {
         const { message } = event.error();
         if (!allowedErrors.includes(message)) errors.push(message);
@@ -22,17 +22,16 @@ export const test = base.extend({
       context.on("console", (message) => {
         if (message.text().includes("Content Security Policy")) errors.push(message.text());
       });
+      await run();
+      // Playwright only keeps the trace if the test has failed before the browser context closes.
+      expect.soft(errors, "uncaught page errors and CSP violations").toEqual([]);
     });
-    expect(errors, "uncaught page errors and CSP violations").toEqual([]);
   },
-  context: async ({ context, watch }, use) => {
-    watch(context);
-    await use(context);
-  },
+  context: async ({ context, watch }, use) => watch(context, () => use(context)),
   visitor: async ({ browser, watch }, use) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    watch(context);
-    await use(await context.newPage());
+    const page = await context.newPage();
+    await watch(context, () => use(page));
     await context.close();
   },
 
@@ -111,6 +110,6 @@ export async function confirm(page, button, question, answer = "accept") {
     await dialog[answer]();
     return dialog.message();
   });
-  await button.click();
-  expect(await asked).toContain(question);
+  const [message] = await Promise.all([asked, button.click()]);
+  expect(message).toContain(question);
 }

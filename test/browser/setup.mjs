@@ -36,7 +36,21 @@ async function ready(url) {
   throw new Error(`Not ready: ${url}`);
 }
 
+let started;
+
 export default async function setup() {
+  started = start();
+  await started;
+}
+
+// Playwright also runs this after Ctrl+C, when it no longer waits for setup to finish.
+export async function teardown() {
+  const stop = await started.catch(() => {});
+  await stop?.();
+}
+
+// Returns a function that stops everything it started.
+async function start() {
   // Results from earlier runs would otherwise show up in this run's report.
   if (allureResults === defaultResults) await rm(defaultResults, { recursive: true, force: true });
   await mkdir(join(local, "browser-results"), { recursive: true });
@@ -73,7 +87,7 @@ export default async function setup() {
     };
     const binary = join(dir, process.platform === "win32" ? "hub.exe" : "hub");
     // The pages are embedded in the binary, so always test a fresh build.
-    const started = await Promise.allSettled([
+    const launched = await Promise.allSettled([
       run("go", ["build", "-o", binary, "./cmd/allure-portal-hub"]),
       run("docker", [
         ...["run", "-d", "--platform", "linux/amd64", "--name", container],
@@ -82,7 +96,7 @@ export default async function setup() {
         image,
       ]),
     ]);
-    for (const result of started) if (result.status === "rejected") throw result.reason;
+    for (const result of launched) if (result.status === "rejected") throw result.reason;
     await ready(`${storage}/api/ping`);
 
     const logPath = join(local, "browser-results/hub.log");

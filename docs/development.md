@@ -52,7 +52,7 @@ It does not run hosted CI runners or GitHub Actions.
 Install Chromium once, and again after Playwright updates:
 
 ```sh
-npx playwright install --only-shell chromium
+npx playwright install chromium
 npm run test:browser
 ```
 

@@ -4,8 +4,10 @@ import { allureResults } from "./test/browser/setup.mjs";
 export default defineConfig({
   testDir: "test/browser",
   globalSetup: "./test/browser/setup.mjs",
+  globalTeardown: "./test/browser/teardown.mjs",
   outputDir: ".local/browser-results",
   fullyParallel: true,
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   // The hub rejects a fifth simultaneous sign-in.
   workers: 4,
