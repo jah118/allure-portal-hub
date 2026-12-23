@@ -32,18 +32,20 @@ test("dismissing the confirmation keeps the token", async ({ page, portal }) => 
 test("deleting the last project shows the empty state", async ({ visitor, portal }) => {
   // Administrators see every project, so only a developer can run out of them.
   const developer = await portal.createDeveloper();
-  const { slug, name } = await portal.createProject({ ownerId: developer.id });
+  const { name } = await portal.createProject({ ownerId: developer.id });
+  const project = visitor.getByRole("article");
   const empty = visitor.getByText("No projects to manage yet.");
-  await visitor.goto(`/admin/projects/${slug}`);
+  await visitor.goto("/admin");
   await signIn(visitor, developer);
+  await expect(project).toContainText(name);
+  await expect(empty).toBeHidden();
+
+  await project.getByRole("link", { name: "Manage" }).click();
   await visitor.getByText("Delete project", { exact: true }).click();
   await confirm(visitor, visitor.getByRole("button", { name: `Delete ${name}` }), name);
-
-  await expect(visitor.getByRole("article")).toContainText("Deleting…");
-  await expect(empty).toBeHidden();
   // No reload: the page notices when background cleanup has finished.
-  await expect(visitor.getByRole("article")).toBeHidden({ timeout: 25_000 });
-  await expect(empty).toBeVisible();
+  await expect(empty).toBeVisible({ timeout: 25_000 });
+  await expect(project).toBeHidden();
 });
 
 test("the project switcher filters, closes and keeps its filter", async ({ page, portal }) => {

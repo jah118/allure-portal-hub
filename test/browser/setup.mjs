@@ -63,8 +63,11 @@ async function start() {
       hub.kill();
       await once(hub, "exit");
     }
-    await run("docker", ["rm", "-f", "-v", container]).catch((e) => console.error(e.message));
-    await rm(dir, { recursive: true, force: true, maxRetries: 10 });
+    try {
+      await run("docker", ["rm", "-f", "-v", container]);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10 });
+    }
   }
 
   try {
@@ -144,7 +147,8 @@ async function start() {
     process.env.HUB_REPORTS_URL = reports;
     return stop;
   } catch (error) {
-    await stop();
+    // Report why setup failed, even if cleaning up fails too.
+    await stop().catch((e) => console.error(e.message));
     throw error;
   }
 }

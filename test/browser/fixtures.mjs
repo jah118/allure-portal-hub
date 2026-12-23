@@ -13,8 +13,8 @@ export const test = base.extend({
 
   // Fails the test on any other uncaught error, or on content the page's security policy blocked.
   watch: async ({ allowedErrors }, use) => {
+    const errors = [];
     await use(async (context, run) => {
-      const errors = [];
       context.on("weberror", (event) => {
         const { message } = event.error();
         if (!allowedErrors.includes(message)) errors.push(message);
@@ -23,8 +23,9 @@ export const test = base.extend({
         if (message.text().includes("Content Security Policy")) errors.push(message.text());
       });
       await run();
-      // Playwright only keeps the trace if the test has failed before the browser context closes.
-      expect.soft(errors, "uncaught page errors and CSP violations").toEqual([]);
+      // Playwright only keeps a trace if the test has failed before that browser context closes,
+      // so the first one to close reports the errors of both.
+      expect.soft(errors.splice(0), "uncaught page errors and CSP violations").toEqual([]);
     });
   },
   context: async ({ context, watch }, use) => watch(context, () => use(context)),

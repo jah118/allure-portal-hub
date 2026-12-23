@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import { confirm, expect, signIn, test } from "./fixtures.mjs";
 
 const step = test.step;
-// Deleting a project waits for background cleanup and the page's next check.
-const deletion = { timeout: 25_000 };
 
 // Saving a form reloads its page. The tests check the `checked` and `selected` attributes, which
 // come from the server, because the controls already show the new value before it is saved.
@@ -104,8 +102,7 @@ test.describe("Project", () => {
       await page.getByText("Delete project", { exact: true }).click();
       const button = page.getByRole("button", { name: `Delete Renamed ${project.slug}` });
       await confirm(page, button, "and all its reports?");
-      await expect(found).toContainText("Deleting…");
-      await expect(found).toBeHidden(deletion);
+      await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
       await search();
       await expect(page.getByRole("heading", { name: "No matching projects" })).toBeVisible();
     });
@@ -281,6 +278,7 @@ test.describe("Shared token", () => {
 });
 
 test.describe("Visitor", () => {
+  // The hub allows five such projects a minute, so repeat this test at most five times.
   test("create a project that an administrator adopts", async ({ page, visitor, portal }) => {
     const project = { slug: portal.unique("open") };
 
