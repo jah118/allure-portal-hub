@@ -9,7 +9,7 @@ updates:
       timezone: Europe/Copenhagen
     open-pull-requests-limit: 2
     ignore:
-      # Types follow the Node 24 runtime; bump the major together with Node.
+      # Types follow the Node 26 runtime; bump the major together with Node.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:

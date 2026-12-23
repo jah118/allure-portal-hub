@@ -27,8 +27,8 @@ LABEL org.opencontainers.image.title="Allure Portal Hub CI publisher" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.base.name="docker.io/library/${BASE_IMAGE}"
 
-# libstdc++ is node's only runtime dependency; tini forwards CI cancellation to node and the Allure CLI it spawns.
-RUN apk add --no-cache libstdc++ tini
+# node needs libstdc++ and, since Node 26, libatomic; tini forwards CI cancellation to node and the Allure CLI it spawns.
+RUN apk add --no-cache libatomic libstdc++ tini
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=deps /opt/allure-portal-hub/node_modules /opt/allure-portal-hub/node_modules
 COPY package.json /opt/allure-portal-hub/

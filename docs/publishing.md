@@ -87,6 +87,7 @@ For another CI system, use the [custom CI example](#other-ci-systems) below.
 - **Gitea / Forgejo:** use the composite action from a pinned commit. Keep the same-repository PR guard.
   For comments, pass a bot token with `read:user` and `write:issue` scopes as `comment-token`.
   Serialize concurrent runs for the same PR to avoid duplicate first comments.
+  The action installs Node 26, which needs `libatomic1`. Slim Debian and Ubuntu runner images lack it; install it first.
 - **GitHub:** add the pinned `allure` CLI to your test project's lockfile and copy
   [ci/allurerc.mjs](../ci/allurerc.mjs) to `allurerc.mjs`. The example publishes with the CLI, then uses
   the official `allure-action` for comments and checks with `GITHUB_TOKEN`.

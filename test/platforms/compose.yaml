@@ -38,7 +38,7 @@ services:
       - -c
       - >-
         forgejo-runner register --no-interactive --instance http://forgejo:3000 --name local
-        --token "$$RUNNER_TOKEN" --labels ubuntu-latest:docker://node:24-bookworm &&
+        --token "$$RUNNER_TOKEN" --labels ubuntu-latest:docker://node:26-bookworm &&
         exec forgejo-runner daemon --config /runner.yaml
     configs:
       - source: runner
@@ -63,7 +63,7 @@ services:
       GITEA_INSTANCE_URL: http://gitea:3000
       GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_TOKEN:-}
       GITEA_RUNNER_NAME: local
-      GITEA_RUNNER_LABELS: ubuntu-latest:docker://node:24-bookworm
+      GITEA_RUNNER_LABELS: ubuntu-latest:docker://node:26-bookworm
       CONFIG_FILE: /runner.yaml
     configs:
       - source: runner
@@ -130,7 +130,7 @@ services:
       - -c
       - >-
         gitlab-runner register --non-interactive --url http://gitlab --token "$$RUNNER_TOKEN"
-        --executor docker --docker-image node:24-bookworm --docker-network-mode allure-platforms
+        --executor docker --docker-image node:26-bookworm --docker-network-mode allure-platforms
         --docker-pull-policy if-not-present --clone-url http://gitlab &&
         exec gitlab-runner run
     volumes: *socket
