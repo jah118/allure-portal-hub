@@ -120,8 +120,8 @@ Other workflows run on their own: [CodeQL](../.github/workflows/codeql.yaml) on 
 daily, which closes issues after 90 + 14 inactive days and PRs after 45 + 14.
 
 Dependabot opens weekly update PRs for npm, Go modules,
-and live GitHub Actions workflows. Renovate covers images, the Go toolchain, inline Go tools, and
-CI examples. Both use manual review.
+and live GitHub Actions workflows. Renovate covers images, the Go toolchain, inline Go tools,
+CI examples, and the Node version, which is held at 24. Both use manual review.
 
 - Keep `allure` and `@allurereport/ci` versions aligned, action SHAs pinned, and Storage image digests pinned.
 - After oapi-codegen upgrades, regenerate the API.
