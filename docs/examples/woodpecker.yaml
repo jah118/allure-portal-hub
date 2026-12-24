@@ -9,7 +9,7 @@ steps:
       - npx playwright install --with-deps
       - npx playwright test
   - name: allure
-    image: ghcr.io/jah118/allure-portal-hub-ci:v0.4.0
+    image: ghcr.io/jah118/allure-portal-hub-ci:v0.7.0
     environment:
       ALLURE_TOKEN:
         from_secret: allure_token
