@@ -213,6 +213,19 @@ jobs:
           tags: allure-portal-hub:ci-scan
           cache-from: type=gha,scope=allure-portal-hub-scan
           cache-to: type=gha,scope=allure-portal-hub-scan,mode=max
+      # The action downloads its program anonymously and fails with a 403 once the runner's shared address is over
+      # GitHub's rate limit. Fetch it with the job token into the folder the action checks first; if that fails, the
+      # action still tries itself. Remove once https://github.com/docker/scout-action/issues/116 is fixed.
+      - name: Download Docker Scout
+        if: ${{ steps.credentials.outputs.configured == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Read the pin from the scan step below, so Dependabot updates apply here too.
+          read -r commit version < <(sed -nE 's|.*uses: docker/scout-action@([0-9a-f]{40}) # (v[0-9.]+)$|\1 \2|p' .github/workflows/ci.yaml)
+          gh release download "$version" --repo docker/scout-action --pattern docker-scout-action_linux_amd64 --dir "$RUNNER_TEMP/scout"
+          mv "$RUNNER_TEMP/scout" "$RUNNER_TEMP/../_actions/docker/scout-action/$commit/dist"
       - name: Scan for critical and high vulnerabilities
         if: ${{ steps.credentials.outputs.configured == 'true' }}
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
