@@ -7,7 +7,7 @@
   <p class="muted">The shared credential publishes to every project and creates a project for each new repository. It cannot be retrieved again.</p>
   <a class="button" href="/admin">Back to administration</a>
   {{- else}}
-  <p class="muted">The credential grants publishing access to {{.Project.Name}}. It cannot be retrieved again.</p>
+  <p class="muted">The credential grants publishing access to {{.Project.Name}} ({{.Project.Slug}}). It cannot be retrieved again.</p>
   {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/{{.Project.Slug}}">Back to project settings</a>
   {{- else}}
