@@ -40,6 +40,8 @@ type Config struct {
 	// AutoCreateProjects lets the administrators' shared token publish to any project and create missing ones.
 	AutoCreateProjects bool `env:"AUTO_CREATE_PROJECTS"`
 	SecureCookies      bool `env:"-"`
+	// Version is the running build, shown in the portal footer.
+	Version string `env:"-"`
 }
 
 // Defaults returns startup defaults without reading the environment or requiring secrets.

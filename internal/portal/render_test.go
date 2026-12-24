@@ -3,12 +3,14 @@ package portal
 import (
 	"bytes"
 	"html"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"allure-portal-hub/internal/config"
 	"allure-portal-hub/internal/model"
 )
 
@@ -240,6 +242,20 @@ func TestPortalStylesheetVersion(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), `href="/style.css?v=`+styleVersion+`"`) {
 		t.Error("portal layout must request the current stylesheet")
+	}
+}
+
+func TestFooterVersion(t *testing.T) {
+	for version, want := range map[string]string{
+		"v1.2.3": "<footer><span>Allure Portal Hub v1.2.3</span>",
+		"":       "<footer><span>Allure Portal Hub</span>",
+	} {
+		p := &Portal{config: &config.Config{Version: version}}
+		w := httptest.NewRecorder()
+		p.loginPage(w, httptest.NewRequest("GET", "/login", nil))
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("version %q: page is missing %s", version, want)
+		}
 	}
 }
 

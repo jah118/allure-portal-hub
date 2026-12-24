@@ -18,8 +18,12 @@ test.describe("Session", () => {
     const navigation = visitor.getByRole("navigation");
     await visitor.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
 
-    await step("A wrong password shows an error", async () => {
+    await step("The footer shows the running version", async () => {
       await visitor.goto("/");
+      const footer = visitor.getByRole("contentinfo");
+      await expect(footer).toContainText(/Allure Portal Hub (v\d|dev)/);
+    });
+    await step("A wrong password shows an error", async () => {
       await navigation.getByRole("link", { name: "Sign in" }).click();
       await signIn(visitor, { ...account, password: "not the password" });
       await expect(visitor.getByRole("alert")).toHaveText("Incorrect username or password");
