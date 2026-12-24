@@ -22,8 +22,8 @@ var version, revision string
 
 var requestBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 180}
 
-func buildLabels() prometheus.Labels {
-	v, rev := version, revision
+func buildInfo() (v, rev string) {
+	v, rev = version, revision
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if v == "" && info.Main.Version != "(devel)" {
 			v = info.Main.Version
@@ -40,7 +40,7 @@ func buildLabels() prometheus.Labels {
 	if rev == "" {
 		rev = "unknown"
 	}
-	return prometheus.Labels{"version": v, "revision": rev}
+	return v, rev
 }
 
 type monitor struct {
@@ -51,6 +51,7 @@ type monitor struct {
 }
 
 func newMonitor(db *sql.DB) *monitor {
+	v, rev := buildInfo()
 	reg := prometheus.NewRegistry()
 	m := &monitor{
 		reg: reg,
@@ -68,7 +69,8 @@ func newMonitor(db *sql.DB) *monitor {
 	reg.MustRegister(
 		m.runs, m.duration, m.lastSuccess,
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Name: "allure_hub_build_info", Help: "Hub version and source revision.", ConstLabels: buildLabels(),
+			Name: "allure_hub_build_info", Help: "Hub version and source revision.",
+			ConstLabels: prometheus.Labels{"version": v, "revision": rev},
 		}, func() float64 { return 1 }),
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),

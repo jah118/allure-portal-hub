@@ -74,6 +74,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	c.Version, _ = buildInfo()
 	slog.SetDefault(newLogger(c))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
