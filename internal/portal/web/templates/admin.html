@@ -1,10 +1,6 @@
 {{define "content"}}
-<div class="heading">
-  <div>
-    <div class="eyebrow">WORKSPACE</div>
-    <h1>Administration</h1>
-    <p class="muted">Projects, people, and publishing access.</p>
-  </div>
+<div class="toolbar">
+  <h1>Administration</h1>
   <a class="button" href="/admin/projects/new">+ New project</a>
 </div>
 
@@ -61,8 +57,8 @@
 {{- if .Session.User.IsAdmin}}
 <section>
   <h2>People</h2>
-  <p class="muted">Developers manage their own projects. Administrators manage the workspace. Resetting a password or
-    changing a role or enabled status ends that user's sessions.</p>
+  <p class="muted">Developers manage their own projects. Administrators manage all projects and people. Resetting a
+    password or changing a role or enabled status ends that user's sessions.</p>
   {{- range .Users}}
   <form class="panel user-row" method="post" action="/admin/users/{{.ID}}">
     <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">

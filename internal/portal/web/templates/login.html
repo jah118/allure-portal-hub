@@ -1,8 +1,6 @@
 {{define "content"}}
 <section class="narrow">
-  <div class="eyebrow">WORKSPACE ACCESS</div>
-  <h1>Welcome back.</h1>
-  <p class="muted">Sign in to manage projects and publishing credentials.</p>
+  <h1>Sign in</h1>
   <form method="post" action="/login" class="panel stack">
     <input type="hidden" name="next" value="{{.ReturnTo}}">
     <label>Username<input name="username" autocomplete="username" required autofocus maxlength="64"></label>

@@ -31,7 +31,7 @@ test.describe("Session", () => {
     });
     await step("Visit Projects, API and Manage", async () => {
       await navigation.getByRole("link", { name: "Projects" }).click();
-      await expect(visitor.getByRole("heading", { name: "Every project." })).toBeVisible();
+      await expect(visitor.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
       await navigation.getByRole("link", { name: "API" }).click();
       await expect(visitor).toHaveTitle(/^API reference/);
       await navigation.getByRole("link", { name: "Manage" }).click();
@@ -43,7 +43,7 @@ test.describe("Session", () => {
     });
     await step("Open a management page, which asks to sign in first", async () => {
       await visitor.goto("/admin/projects/new");
-      await expect(visitor.getByRole("heading", { name: "Welcome back." })).toBeVisible();
+      await expect(visitor.getByRole("heading", { name: "Sign in" })).toBeVisible();
       await signIn(visitor, account);
       await expect(visitor.getByRole("heading", { name: "Create a project" })).toBeVisible();
     });
@@ -75,11 +75,12 @@ test.describe("Project", () => {
       await page.getByLabel("Project name").fill(name);
       await page.getByLabel("Project slug").fill(project.slug);
       await page.getByRole("button", { name: "Create project" }).click();
-      await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${name} settings`);
       token = await portal.createToken(project);
     });
     await step("Find it with search", async () => {
       await search();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projects 1");
       await expect(page.getByRole("article")).toHaveCount(1);
       await expect(found).toContainText("No published report on main");
     });
@@ -237,7 +238,7 @@ test.describe("People", () => {
   test("add, reset, promote and disable a person", async ({ page, visitor, portal }) => {
     const account = { username: portal.unique("dev"), password: randomUUID() };
     const people = visitor.getByRole("heading", { name: "People" });
-    const signInForm = visitor.getByRole("heading", { name: "Welcome back." });
+    const signInForm = visitor.getByRole("heading", { name: "Sign in" });
     const user = page.locator("form", {
       has: page.locator(`input[name=username][value="${account.username}"]`),
     });

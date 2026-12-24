@@ -52,7 +52,7 @@ for (const width of [320, 375, 768, 1280]) {
     expect.soft(report.y + report.height, "bottom of the report").toBeCloseTo(height, 0);
 
     await visitor.goto("/admin");
-    await fits("Sign-in", visitor.getByRole("heading", { name: "Welcome back." }));
+    await fits("Sign-in", visitor.getByRole("heading", { name: "Sign in" }));
     await signIn(visitor, owner);
     await fits("Administration of a developer", card(visitor));
   });

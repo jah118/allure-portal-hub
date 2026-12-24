@@ -83,11 +83,14 @@ main {
   min-height: calc(100vh - 160px);
 }
 h1 {
-  font-size: clamp(30px, 4vw, 49px);
+  font-size: 28px;
   line-height: 1.13;
-  letter-spacing: -1.8px;
-  margin: 12px 0 20px;
+  letter-spacing: -0.8px;
+  margin: 0 0 20px;
   font-weight: 650;
+}
+h1 .muted {
+  font-weight: 400;
 }
 h2 {
   font-size: 19px;
@@ -101,23 +104,25 @@ p {
 .muted {
   color: var(--muted);
 }
-.intro {
-  font-size: 16px;
-  color: var(--muted);
-}
-.eyebrow {
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 1.8px;
-  margin-top: 14px;
-}
 .heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 30px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.toolbar h1 {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+}
+.toolbar > .button {
+  align-self: stretch;
 }
 .button,
 button {
@@ -152,9 +157,8 @@ button:hover {
 }
 .search {
   display: flex;
+  flex: 0 1 400px;
   gap: 8px;
-  max-width: 540px;
-  margin: 22px 0 38px;
 }
 .search input {
   flex: 1;
@@ -554,6 +558,14 @@ footer {
     align-items: start;
     flex-direction: column;
   }
+  /* The search gets its own row below the title and button. */
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .search {
+    flex-basis: 100%;
+    order: 1;
+  }
   .columns {
     grid-template-columns: 1fr;
   }
@@ -671,7 +683,6 @@ nav .muted,
 .card p,
 .card .mono,
 .heading p,
-.eyebrow,
 details.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;

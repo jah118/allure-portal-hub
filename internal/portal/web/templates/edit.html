@@ -5,8 +5,7 @@
 {{- else}}
 <a class="back" href="/admin">← Administration</a>
 {{- end}}
-<div class="eyebrow">PROJECT SETTINGS</div>
-<h1>{{if .CreateProject}}Create a project{{else}}{{.Project.Name}}{{end}}</h1>
+<h1>{{if .CreateProject}}Create a project{{else}}{{.Project.Name}} <span class="muted">settings</span>{{end}}</h1>
 
 {{- if and .Project.Anonymous (not .CreateProject)}}
 <section class="panel" data-unclaimed>
@@ -71,13 +70,14 @@
       <button>{{if .CreateProject}}Create project{{else}}Save settings{{end}}</button>
     </form>
   </section>
+  {{- if .CreateProject}}
   <aside class="panel">
     <h2>Connect your tests</h2>
     <p>Use an official Allure reporter in Java, C#, JavaScript, or Playwright. Generate and publish the report
       from CI with a project token.</p>
-    <p>Reports are public. Publishing requires a project credential.</p>
-    <p><strong>History &amp; retention</strong><br>Allure manages branch comparisons. Completed-report retention is controlled by Report Storage.</p>
+    <p>Reports are public.</p>
   </aside>
+  {{- end}}
 </div>
 
 {{- if not .CreateProject}}

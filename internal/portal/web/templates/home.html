@@ -1,22 +1,17 @@
 {{define "content"}}
-<div class="eyebrow">TEST INTELLIGENCE</div>
-<div class="heading">
-  <div>
-    <h1>Every project.<br><span class="muted">One clear view.</span></h1>
-    <p class="intro">Reports, history, and the details behind every test run.</p>
-  </div>
+<div class="toolbar">
+  <h1>Projects <span class="muted">{{len .Projects}}</span></h1>
+  <form class="search" method="get" action="/">
+    <label class="sr-only" for="search">Search projects</label>
+    <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
+    <button class="quiet">Search</button>
+  </form>
   {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/new">+ New project</a>
   {{- else if .AnonymousProjects}}
   <a class="button" href="/projects/new">+ New project</a>
   {{- end}}
 </div>
-<form class="search" method="get" action="/">
-  <label class="sr-only" for="search">Search projects</label>
-  <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
-  <button class="quiet">Search</button>
-</form>
-<div class="section-title"><h2>Projects</h2><span class="muted">{{len .Projects}} project{{if ne (len .Projects) 1}}s{{end}}</span></div>
 <div class="grid">
   {{- range .Projects}}
   <article class="card">

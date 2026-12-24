@@ -1,6 +1,5 @@
 {{define "content"}}
 <section class="narrow">
-  <div class="eyebrow">{{if .Project.Slug}}{{.Project.Name}}{{else}}ALL PROJECTS{{end}}</div>
   <h1>Your CI token</h1>
   <p>Copy this token now. Store it as <code>ALLURE_TOKEN</code> in your CI secrets.</p>
   <label>Token<textarea rows="7" readonly spellcheck="false">{{.Token}}</textarea></label>
