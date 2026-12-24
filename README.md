@@ -25,6 +25,8 @@ publishes reports through a Go portal to official [Allure Report Storage](https:
 - Local publishing and examples for GitHub, GitLab, Gitea, Forgejo, and Woodpecker.
 - Optional [open modes](docs/publishing.md#open-instances): project creation without an account, and projects created on first publish.
 
+![The projects page with the latest test results of each project](docs/images/home-page.jpg)
+
 ![A project page with report history, branch and PR links, and test totals](docs/images/project-page.jpg)
 
 ![A published Allure report in the portal's viewer, with links back to the project and branch](docs/images/report-viewer.jpg)
