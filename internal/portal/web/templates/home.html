@@ -16,12 +16,11 @@
   {{- range .Projects}}
   <article class="card">
     <div class="card-top">
-      <span class="project-icon" aria-hidden="true">↗</span>
+      <h2><a href="/p/{{.Project.Slug}}">{{.Project.Name}}</a></h2>
       {{- if .Latest}}
       <span class="badge {{.Latest.Summary.Outcome}}">{{.Latest.Summary.Outcome}}</span>
       {{- end}}
     </div>
-    <h2><a href="/p/{{.Project.Slug}}">{{.Project.Name}}</a></h2>
     <p class="mono muted">{{.Project.Slug}}</p>
     {{- if not .Project.Enabled}}
     <div><span class="badge">Publishing paused</span></div>

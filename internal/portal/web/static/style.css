@@ -194,7 +194,8 @@ button:hover {
 }
 .card h2 {
   font-size: 21px;
-  margin-top: 20px;
+  line-height: 1.25;
+  margin: 0;
 }
 .card h2 a {
   color: var(--ink);
@@ -207,22 +208,15 @@ button:hover {
   justify-content: space-between;
   gap: 12px;
 }
+.card-top {
+  align-items: start;
+}
 .card-footer {
   flex-wrap: wrap;
   border-top: 1px solid var(--line);
   padding-top: 17px;
   margin-top: auto;
   font-size: 12px;
-}
-.project-icon {
-  width: 39px;
-  height: 39px;
-  display: grid;
-  place-items: center;
-  background: #eeebff;
-  border-radius: 12px;
-  color: var(--accent);
-  font-size: 23px;
 }
 .badge {
   display: inline-flex;
