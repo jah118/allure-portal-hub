@@ -32,6 +32,6 @@
   {{- end}}
   {{block "content" .}}{{end}}
 </main>
-<footer><span>Allure Portal Hub</span><span>Powered by Allure Report 3 &amp; Allure Report Storage</span></footer>
+<footer><span>Allure Portal Hub{{with .Version}} {{.}}{{end}}</span><span>Powered by Allure Report 3 &amp; Allure Report Storage</span></footer>
 </body>
 </html>

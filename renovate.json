@@ -100,6 +100,11 @@
       "matchDepNames": ["node"]
     },
     {
+      "description": "Stay on Node 24: Node 26 does not start on runner images without libatomic1. Remove this rule to upgrade",
+      "matchDepNames": ["node"],
+      "allowedVersions": "<25"
+    },
+    {
       "description": "Dockerfile.ci copies node from node:<major>-alpineX.Y onto alpine:X.Y: update the Alpine suffix and the base in the same PR",
       "matchFileNames": ["Dockerfile.ci"],
       "matchDepNames": ["node"],
