@@ -20,7 +20,7 @@
 </section>
 {{- end}}
 
-<div class="columns">
+<div{{if .CreateProject}} class="columns"{{end}}>
   <section>
     <form class="panel stack project-settings" method="post" action="{{if $open}}/projects{{else}}/admin/projects{{if not .CreateProject}}/{{.Project.Slug}}{{end}}{{end}}">
       <input type="hidden" name="csrf" value="{{.Session.CSRF}}">

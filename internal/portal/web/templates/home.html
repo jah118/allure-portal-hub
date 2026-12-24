@@ -1,16 +1,16 @@
 {{define "content"}}
 <div class="toolbar">
   <h1>Projects <span class="muted">{{len .Projects}}</span></h1>
-  <form class="search" method="get" action="/">
-    <label class="sr-only" for="search">Search projects</label>
-    <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
-    <button class="quiet">Search</button>
-  </form>
   {{- if .Session.User.ID}}
   <a class="button" href="/admin/projects/new">+ New project</a>
   {{- else if .AnonymousProjects}}
   <a class="button" href="/projects/new">+ New project</a>
   {{- end}}
+  <form class="search" method="get" action="/">
+    <label class="sr-only" for="search">Search projects</label>
+    <input id="search" name="q" value="{{.Query}}" placeholder="Find a project…" type="search">
+    <button class="quiet">Search</button>
+  </form>
 </div>
 <div class="grid">
   {{- range .Projects}}
