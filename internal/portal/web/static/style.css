@@ -113,13 +113,13 @@ p {
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-bottom: 24px;
 }
 .toolbar h1 {
   margin: 0 auto 0 0;
-  white-space: nowrap;
 }
 .toolbar > .button {
   align-self: stretch;
@@ -157,7 +157,8 @@ button:hover {
 }
 .search {
   display: flex;
-  flex: 0 1 400px;
+  flex: 1 1 240px;
+  max-width: 400px;
   gap: 8px;
 }
 .search input {
@@ -559,11 +560,9 @@ footer {
     flex-direction: column;
   }
   /* The search gets its own row below the title and button. */
-  .toolbar {
-    flex-wrap: wrap;
-  }
   .search {
     flex-basis: 100%;
+    max-width: none;
   }
   .columns {
     grid-template-columns: 1fr;
@@ -682,6 +681,7 @@ nav .muted,
 .card p,
 .card .mono,
 .heading p,
+.narrow p,
 details.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;
