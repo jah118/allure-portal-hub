@@ -13,7 +13,7 @@
 
 - Keep portal sessions and management on the portal origin (`internal/portal/`). Publishing and report viewing use the report origin (`internal/gateway/`). Keep Storage private.
 - Go embeds the templates, plain JavaScript and CSS in `internal/portal/web/` and `internal/gateway/web/`. Rebuild and restart the hub before checking UI changes in a browser.
-- Keep the Node.js publisher in `ci/`, the GitHub Action in `action.yml` and the examples in `docs/examples/` consistent when changing publishing options.
+- Keep the Node.js publisher in `ci/`, the GitHub Action in `action.yml`, the examples in `docs/examples/` and the portal's CI guide in `internal/portal/setup.go` consistent when changing publishing options.
 - For API changes, edit `internal/api/openapi.yaml` and include the regenerated `internal/api/api.gen.go`. Never edit generated code by hand.
 - Add SQLite schema changes as new Goose migrations in `internal/store/migrations/`. Check `internal/store/store.go` for versions registered in Go.
 - Keep comments short and explain non-obvious decisions. Preserve useful existing comments.

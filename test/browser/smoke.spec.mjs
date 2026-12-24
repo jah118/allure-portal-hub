@@ -357,6 +357,7 @@ test.describe("Visitor", () => {
       await visitor.getByRole("button", { name: "Create project" }).click();
       const token = await visitor.getByRole("textbox", { name: "Token", exact: true }).inputValue();
       expect(await portal.accepts(token)).toBe(true);
+      await expect(visitor.getByRole("heading", { name: "Set up CI" })).toBeVisible();
       await visitor.getByRole("link", { name: "Open project" }).click();
       await expect(visitor.getByText("Created without an account")).toBeVisible();
     });

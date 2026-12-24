@@ -129,7 +129,7 @@
   {{- if .CurrentBefore}}No older reports.
   {{- else if .Branch}}No reports for this branch.
   <div><a href="/p/{{.Project.Slug}}">Show all branches</a></div>
-  {{- else}}No reports yet.{{if and $manage .Project.Enabled}} Publish from CI to see test results here.{{end}}
+  {{- else}}No reports yet.{{if and $manage .Project.Enabled}} <a href="/admin/projects/{{.Project.Slug}}#ci-setup">Set up CI</a> to see test results here.{{end}}
   {{- end}}
 </div>
 {{- end}}

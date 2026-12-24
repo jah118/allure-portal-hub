@@ -1,6 +1,7 @@
 # Publish reports
 
 Create a project in the portal, create a token in its settings, and save it as `ALLURE_TOKEN`.
+The settings also show how to publish from GitHub, GitLab, Gitea / Forgejo, and Woodpecker, with the step ready to copy.
 The token's report address must be reachable from the publisher. In hosted CI, `localhost` is the runner.
 Set your deployed `REPORT_BASE_URL` before creating tokens; changing it requires replacement tokens.
 
@@ -91,6 +92,7 @@ For another CI system, use the [custom CI example](#other-ci-systems) below.
   [ci/allurerc.mjs](../ci/allurerc.mjs) to `allurerc.mjs`. The example publishes with the CLI, then uses
   the official `allure-action` for comments and checks with `GITHUB_TOKEN`.
 - **GitLab:** keep the empty image entry point and the test job's result artifacts.
+  GitLab protects new variables by default; turn off **Protect variable** to publish from every branch.
   For merge request notes, set `ALLURE_COMMENT_TOKEN` to a project access token with `api` scope.
   A CI job token is insufficient.
 - **Woodpecker:** allow secrets for push and trusted PR events; require approval before exposing them to PRs.

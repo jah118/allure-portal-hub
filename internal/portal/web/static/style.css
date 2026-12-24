@@ -38,6 +38,7 @@ a:hover {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+pre:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
@@ -276,6 +277,7 @@ button:hover {
 }
 .mono,
 code,
+pre,
 textarea {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
@@ -361,6 +363,71 @@ label small {
   gap: 8px;
   align-self: center;
 }
+/* A radio button per choice that looks like a tab and shows the block after its label. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tabs > input {
+  position: absolute;
+  width: auto;
+  opacity: 0;
+}
+.tabs > label {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.tabs > input:checked + label {
+  background: #eeebff;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tabs > input:focus-visible + label {
+  outline: 3px solid #a599f4;
+  outline-offset: 3px;
+}
+.tabs > div {
+  display: none;
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.tabs > input:checked + label + div {
+  display: block;
+}
+.tabs ol {
+  padding-left: 20px;
+}
+.tabs li {
+  margin-bottom: 12px;
+}
+.snippet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  margin-top: 8px;
+}
+label + [data-copy] {
+  margin-top: 10px;
+}
+.snippet pre {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .project-settings {
   overflow-wrap: anywhere;
 }
@@ -418,19 +485,6 @@ label small {
 .publishing-setting p {
   margin: 4px 0 0 25px;
   color: var(--muted);
-}
-.columns {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 24px;
-}
-.columns aside {
-  align-self: start;
-  color: var(--muted);
-  line-height: 1.8;
-}
-.columns aside h2 {
-  color: var(--ink);
 }
 section {
   margin-bottom: 30px;
@@ -557,9 +611,6 @@ footer {
   .search {
     flex-basis: 100%;
     max-width: none;
-  }
-  .columns {
-    grid-template-columns: 1fr;
   }
   .user-row {
     display: grid;
