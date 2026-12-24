@@ -83,7 +83,7 @@ test("project switcher filters name and slug and Escape returns focus", () => {
   assert.equal(focused, true);
 });
 
-test("muted text has readable contrast on page, panel and table backgrounds", async () => {
+test("muted text and badges have readable contrast on their backgrounds", async () => {
   const css = await readFile(
     new URL("../../internal/portal/web/static/style.css", import.meta.url),
     "utf8",
@@ -98,12 +98,24 @@ test("muted text has readable contrast on page, panel and table backgrounds", as
       .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     return channels.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   };
-  for (const background of [color("bg"), color("paper"), "#fafbfe"]) {
-    const a = luminance(color("muted")),
+  const readable = (label, text, background) => {
+    const a = luminance(text),
       b = luminance(background);
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    assert.ok(ratio >= 4.5, `Muted text on ${background}: ${ratio.toFixed(2)}:1`);
-  }
+    assert.ok(ratio >= 4.5, `${label} on ${background}: ${ratio.toFixed(2)}:1`);
+  };
+  for (const background of [color("bg"), color("paper"), "#fafbfe"])
+    readable("Muted text", color("muted"), background);
+  const badges = [
+    ...css.matchAll(/^(\.badge[^{:]*) \{[^}]*background: ([^;]+);\s*color: ([^;]+);/gm),
+  ];
+  assert.equal(badges.length, 4, "every badge style is checked");
+  for (const [, selector, background, text] of badges)
+    readable(
+      selector,
+      text.replace(/var\(--(\w+)\)/, (_, name) => color(name)),
+      background,
+    );
 });
 
 test("destructive forms submit only after confirmation; ordinary saves need none", () => {

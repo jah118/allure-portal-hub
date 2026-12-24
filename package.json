@@ -10,6 +10,7 @@
     "publish-report": "node ci/publish.mjs",
     "test": "node --test \"test/unit/*.test.mjs\"",
     "test:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=allure-node-test/reporter --test-reporter-destination=stderr \"test/unit/*.test.mjs\"",
+    "test:browser": "playwright test",
     "test:integration": "node test/integration/storage.mjs",
     "test:containers": "node test/integration/containers.mjs",
     "test:concurrency": "node test/integration/concurrency.mjs",
@@ -21,8 +22,10 @@
     "allure": "3.34.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "allure-node-test": "3.16.0",
+    "allure-playwright": "3.16.0",
     "prettier": "3.10.3",
     "wrangler": "^4.173.1"
   }

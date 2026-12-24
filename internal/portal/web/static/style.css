@@ -6,7 +6,7 @@
   --muted: #626c80;
   --line: #e5e9f2;
   --accent: #6555d8;
-  --green: #16815b;
+  --green: #147a56;
   --red: #b44354;
   --radius: 15px;
   font-family:
@@ -659,22 +659,26 @@ dialog::backdrop {
   background: #151a2e80;
 }
 
-/* Keep valid project identifiers inside narrow cards and headings. */
+/* Keep valid project identifiers and usernames inside narrow cards, headings and the header. */
 .grid > *,
 .heading > *,
 .card-footer > * {
   min-width: 0;
 }
 h1,
+nav .muted,
 .card h2,
+.card p,
 .card .mono,
+.heading p,
 .eyebrow,
 details.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;
 }
 
-.actions .button {
+.actions .button,
+details.panel .danger {
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
