@@ -35,6 +35,16 @@ test("Woodpecker PR publishes source branch and compares with target", () => {
   assert.equal(env.DRONE_BRANCH, "feature/a");
   assert.equal(env.DRONE_TARGET_BRANCH, "main");
 });
+test("Woodpecker tags publish under the tag name, not the tag's base branch", () => {
+  const m = metadata({
+    CI_PIPELINE_NUMBER: "42",
+    CI_REPO: "team/app",
+    CI_REPO_URL: "https://git.example/team/app",
+    CI_COMMIT_BRANCH: "main",
+    CI_COMMIT_TAG: "v1.2.3",
+  });
+  assert.equal(m.branch, "v1.2.3");
+});
 for (const [ref, name, type, refName = name] of [
   ["refs/heads/feature/a", "feature/a", "branch"],
   ["refs/tags/v1.2.3", "v1.2.3", "tag"],
@@ -51,6 +61,8 @@ for (const [ref, name, type, refName = name] of [
       GITHUB_REF_TYPE: type,
       GITHUB_RUN_ID: "42",
       GITHUB_SHA: "head-sha",
+      // AWS CodeBuild can host GitHub runners and sets this in every build.
+      CODEBUILD_BUILD_ARN: "arn:aws:codebuild:eu-west-1:123456789012:build/runner:0a1b-2c3d",
     };
     const metadataModule = import.meta.resolve("../../ci/lib/metadata.mjs");
     const ci = JSON.parse(
@@ -128,6 +140,39 @@ test("GitHub falls back to the adapter when Allure's detector names no branch", 
     buildUrl: "https://git.example/team/app/actions/runs/42",
   });
 });
+test("custom CI variables win on runners that Allure detects before Drone", () => {
+  const env = {
+    CI_REPO: "team/app",
+    CI_REPO_URL: "https://git.example/team/app",
+    CI_PIPELINE_NUMBER: "42",
+    CI_COMMIT_PULL_REQUEST: "12",
+    CI_COMMIT_SOURCE_BRANCH: "feature/a",
+    CI_COMMIT_TARGET_BRANCH: "main",
+    // CodeBuild, Azure Pipelines, Bitbucket and CircleCI. Any one left in place would be detected.
+    CODEBUILD_BUILD_ARN: "arn:aws:codebuild:eu-west-1:123456789012:build/app:0a1b-2c3d",
+    SYSTEM_DEFINITIONID: "5",
+    BITBUCKET_PIPELINE_UUID: "{0a1b}",
+    CIRCLECI: "true",
+    CIRCLE_BUILD_URL: "https://circleci.com/gh/team/app/42",
+  };
+  const ciModule = import.meta.resolve("@allurereport/ci");
+  const ci = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    import { detect } from ${JSON.stringify(ciModule)};
+    const ci = detect();
+    console.log(JSON.stringify({ type: ci.type, branch: ci.sourceBranch, target: ci.targetBranch }));
+  `,
+      ],
+      { env: { PATH: process.env.PATH, ...ciEnvironment(env, metadata(env)) }, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(ci, { type: "drone", branch: "feature/a", target: "main" });
+});
 for (const [kind, ref, mergeRequest] of [
   [
     "merge request",
@@ -150,8 +195,11 @@ for (const [kind, ref, mergeRequest] of [
       CI_PROJECT_URL: "https://gitlab.example/group/sub/app",
       CI_COMMIT_REF_NAME: ref,
       CI_COMMIT_SHA: "head-sha",
+      // AWS CodeBuild can host GitLab runners too.
+      CODEBUILD_BUILD_ARN: "arn:aws:codebuild:eu-west-1:123456789012:build/runner:0a1b-2c3d",
       ...mergeRequest,
     };
+    const ciModule = import.meta.resolve("@allurereport/ci");
     const metadataModule = import.meta.resolve("../../ci/lib/metadata.mjs");
     const m = JSON.parse(
       execFileSync(
@@ -161,11 +209,13 @@ for (const [kind, ref, mergeRequest] of [
           "-e",
           `
     import assert from "node:assert/strict";
+    import { detect } from ${JSON.stringify(ciModule)};
     import { ciEnvironment, detectNativeMetadata, githubTagEnv } from ${JSON.stringify(metadataModule)};
     const overrides = githubTagEnv(process.env);
     const metadata = detectNativeMetadata(process.env, overrides);
     assert.deepEqual(overrides, {});
-    assert.deepEqual(ciEnvironment(process.env, metadata), { ...process.env });
+    Object.assign(process.env, ciEnvironment(process.env, metadata));
+    assert.equal(detect().type, "gitlab");
     console.log(JSON.stringify(metadata));
   `,
         ],
@@ -283,8 +333,9 @@ test("PR summaries use the Gitea API only where it exists", async () => {
     globalThis.fetch = fetcher;
   }
 });
-test("GitLab CI posts Allure's merge request note with the published report link", async () => {
+test("GitLab CI posts Allure's note with the report link, but keeps a newer pipeline's note", async () => {
   const requests = [];
+  let notes = [];
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
@@ -297,7 +348,7 @@ test("GitLab CI posts Allure's merge request note with the published report link
       });
       res.setHeader("Content-Type", "application/json");
       res.setHeader("x-next-page", "");
-      res.end(req.method === "GET" ? "[]" : "{}");
+      res.end(req.method === "GET" ? JSON.stringify(notes) : "{}");
     });
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -328,13 +379,19 @@ test("GitLab CI posts Allure's merge request note with the published report link
     }),
   );
   try {
-    await updatePrSummary(
-      { GITLAB_CI: "true", ALLURE_COMMENT_TOKEN: "secret" },
-      { forge: "gitlab" },
-      await createReportContext(output),
-      { href },
-      "unused",
-    );
+    const context = await createReportContext(output);
+    const update = () =>
+      updatePrSummary(
+        { GITLAB_CI: "true", ALLURE_COMMENT_TOKEN: "secret" },
+        { forge: "gitlab" },
+        context,
+        { href },
+        "unused",
+      );
+    await update();
+    // Pipeline 43 has commented by the time pipeline 42 finishes, which must not fail its job.
+    notes = [{ id: 1, body: JSON.parse(requests[1].body).body.replace(":42:9 ", ":43:1 ") }];
+    await update();
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
@@ -348,6 +405,7 @@ test("GitLab CI posts Allure's merge request note with the published report link
     [
       ["GET", "/api/v4/projects/123/merge_requests/12/notes", "secret"],
       ["POST", "/api/v4/projects/123/merge_requests/12/notes", "secret"],
+      ["GET", "/api/v4/projects/123/merge_requests/12/notes", "secret"],
     ],
   );
   assert.ok(JSON.parse(requests[1].body).body.includes(href));
@@ -428,7 +486,8 @@ test("Gitea comments preserve the installation subpath and ignore somebody else'
   const calls = [];
   await updateComment({
     repositoryUrl: "https://git.example/gitea/team/app/",
-    repo: "team/app",
+    // ci/local.mjs takes the path from the git remote, so it includes the subpath.
+    repo: "gitea/team/app",
     prNumber: "4",
     token: "secret",
     body: "Summary",
@@ -450,43 +509,31 @@ test("Gitea comments preserve the installation subpath and ignore somebody else'
     },
   });
   assert.equal(calls[0].url, "https://git.example/gitea/api/v1/user");
-  assert.equal(
-    calls[1].url,
-    "https://git.example/gitea/api/v1/repos/team/app/issues/4/comments?limit=50&page=1",
-  );
+  assert.equal(calls[1].url, "https://git.example/gitea/api/v1/repos/team/app/issues/4/comments");
   assert.equal(calls[2].url, "https://git.example/gitea/api/v1/repos/team/app/issues/4/comments");
   assert.equal(calls[2].method, "POST");
   assert.ok(calls.every((call) => call.signal instanceof AbortSignal));
 });
-test("Gitea comment lookup pages until it finds the marker, then stops", async () => {
-  const calls = [];
-  const others = (from) =>
-    Array.from({ length: 50 }, (_, i) => ({ id: from + i, user: { id: 8 }, body: "other" }));
+test("Gitea creates the first summary in a thread that already has many comments", async () => {
+  const methods = [];
   await updateComment({
     repositoryUrl: "https://git.example/team/app",
     repo: "team/app",
     prNumber: "4",
     token: "secret",
     body: "Summary",
-    fetcher: async (url, options) => {
-      calls.push({ url, ...options });
-      const page2 = others(100);
-      page2[20] = { id: 120, user: { id: 7 }, body: "<!-- allure-portal-hub-report-summary -->" };
-      return {
-        ok: true,
-        json: async () => {
-          if (url.endsWith("/user")) return { id: 7 };
-          return url.endsWith("page=1") ? others(0) : page2;
-        },
-      };
+    fetcher: async (url, { method = "GET" }) => {
+      methods.push(method);
+      // Gitea and Forgejo return every comment, whatever page or limit is requested.
+      const thread = Array.from({ length: 60 }, (_, id) => ({
+        id,
+        user: { id: 8 },
+        body: "other",
+      }));
+      return { ok: true, json: async () => (url.endsWith("/user") ? { id: 7 } : thread) };
     },
   });
-  // Both pages are full: page 1 has no match so lookup continues; page 2's match stops it.
-  assert.deepEqual(
-    calls.map((call) => call.url.split("?")[1] ?? call.method ?? "user"),
-    ["user", "limit=50&page=1", "limit=50&page=2", "PATCH"],
-  );
-  assert.equal(calls[3].url, "https://git.example/api/v1/repos/team/app/issues/comments/120");
+  assert.deepEqual(methods, ["GET", "GET", "POST"]);
 });
 test("Gitea rejects failed identity lookups before changing comments", async () => {
   let calls = 0;

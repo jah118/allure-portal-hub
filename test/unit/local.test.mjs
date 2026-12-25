@@ -32,9 +32,11 @@ test("local publishing uses Allure's local detector and preserves Git metadata",
       "-m",
       "fixture",
     );
-    const env = localEnvironment({}, git);
+    // Allure would use the variables of a Jenkins or Drone host instead of the checkout.
+    const host = { JENKINS_URL: "https://jenkins.example/", DRONE_SYSTEM_HOST: "drone.example" };
+    const env = localEnvironment(host, git);
     const childEnv = ciEnvironment(env, metadata(env));
-    assert.equal(childEnv.DRONE_SYSTEM_HOST, undefined);
+    assert.equal(childEnv.DRONE_REPO, undefined);
     const ciModule = import.meta.resolve("@allurereport/ci");
     const ci = JSON.parse(
       execFileSync(
@@ -118,7 +120,7 @@ test("local repository overrides reach Allure's detector without a branch overri
     { GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "team/app" },
     git,
   );
-  assert.equal(ciEnvironment(unchanged, metadata(unchanged)).DRONE_SYSTEM_HOST, undefined);
+  assert.equal(ciEnvironment(unchanged, metadata(unchanged)).DRONE_REPO, undefined);
 });
 
 test("local environment comes from git and explicit variables win", () => {

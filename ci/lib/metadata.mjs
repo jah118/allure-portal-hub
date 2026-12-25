@@ -1,5 +1,15 @@
 import { detect } from "@allurereport/ci";
 
+// Allure uses the first CI system whose variable it finds. That can be the machine's host instead of
+// the job's own CI or the local checkout: AWS CodeBuild, for example, can host GitHub runners.
+const OTHER_CI = {
+  CODEBUILD_BUILD_ARN: "",
+  SYSTEM_DEFINITIONID: "",
+  BITBUCKET_PIPELINE_UUID: "",
+  CIRCLECI: "",
+  DRONE_SYSTEM_HOST: "",
+};
+
 // Gitea and Forgejo also set GITHUB_ACTIONS, so check their own variables first.
 function actionsForge(env) {
   if (env.FORGEJO_ACTIONS === "true") return "forgejo";
@@ -27,10 +37,12 @@ export function githubTagEnv(env) {
 export function detectNativeMetadata(env, overrides) {
   if (!nativeCi(env)) return undefined;
   // Allure reads process.env through synchronous descriptor getters.
-  const original = Object.keys(overrides).map((key) => [key, process.env[key]]);
+  const applied = { ...OTHER_CI, ...overrides };
+  const original = Object.keys(applied).map((key) => [key, process.env[key]]);
   try {
-    Object.assign(process.env, overrides);
+    Object.assign(process.env, applied);
     const ci = detect();
+    // The hub rejects a report without a branch, so fall back to the adapter.
     if (ci.type === "github" && !ci.sourceBranch) return undefined;
     return allureMetadata(ci);
   } finally {
@@ -73,7 +85,8 @@ function woodpeckerFacts(env) {
     repo: env.CI_REPO,
     repositoryUrl: env.CI_REPO_URL,
     pr: env.CI_COMMIT_PULL_REQUEST || "",
-    source: env.CI_COMMIT_SOURCE_BRANCH || env.CI_COMMIT_BRANCH,
+    // For tags, Woodpecker leaves the branch empty or sets it to the tag's base branch.
+    source: env.CI_COMMIT_SOURCE_BRANCH || env.CI_COMMIT_TAG || env.CI_COMMIT_BRANCH,
     target: env.CI_COMMIT_TARGET_BRANCH,
     run: env.CI_PIPELINE_NUMBER,
     buildUrl: env.CI_PIPELINE_URL,
@@ -152,9 +165,12 @@ export function metadata(env, event = {}) {
 export function ciEnvironment(env, m) {
   const nativeLocal =
     !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
-  if (nativeLocal || m.native) return { ...env };
+  if (m.native) return { ...env, ...OTHER_CI };
+  // Allure checks for Jenkins last, so only a local run can be mistaken for it.
+  if (nativeLocal) return { ...env, ...OTHER_CI, JENKINS_URL: "" };
   return {
     ...env,
+    ...OTHER_CI,
     DRONE_SYSTEM_HOST: new URL(m.repositoryUrl).host,
     DRONE_REPO: m.repo,
     DRONE_REPO_NAME: m.repo.split("/").at(-1),
