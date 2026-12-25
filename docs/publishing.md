@@ -135,7 +135,8 @@ environment for the supported platforms above. Use `ci/local.mjs` for a develope
 repository metadata from Git.
 
 Gitea, Forgejo, and Woodpecker use a compatibility adapter and show a cosmetic Drone icon in Allure.
-Local runs use Git detection unless repository/branch overrides or PR metadata require the adapter.
+Local runs use Git detection unless repository/branch overrides, PR metadata, or a username or password in the
+`origin` URL require the adapter.
 
 ### Other CI systems
 
@@ -196,7 +197,8 @@ Use it as `ALLURE_TOKEN` like a project token. The project slug is the `repo` va
 case with other characters replaced by hyphens, cut to 63 characters. The Allure publisher sends the repository name
 without its owner or group, so CI for `team/app` publishes to `app`, created on first use with `main` as its main
 branch; a client that sends `team/app` itself gets `team-app`. `ci/local.mjs` sends the checkout folder's name, or
-the repository name like CI when `GITHUB_REF_NAME`, `GITHUB_REPOSITORY` or `GITHUB_SERVER_URL` overrides the checkout.
+the repository name like CI when `GITHUB_REF_NAME`, `GITHUB_REPOSITORY` or `GITHUB_SERVER_URL` overrides the checkout,
+a PR number is set, or the `origin` URL contains a username or password.
 The shared token can publish to **every** enabled project, including ones created by hand, so give it only to
 pipelines you trust. Repositories with the same name under different owners, or names that differ only in
 punctuation, share one project.
@@ -230,6 +232,9 @@ PR links use the run's published metadata. Branches must already exist on the fo
 Create a project and token per subproject; all can use the same repository URL.
 Use separate working directories or `ALLURE_OUTPUT` paths for parallel publications: generation cleans its output directory.
 Passing several results directories with one token combines them into one report.
+On Gitea and Forgejo, give each project its own report name, or their PR comments replace each other.
+Set `ALLURE_REPORT_NAME` (for the action, under `env` on its step) or `name` in a custom config.
+Keep the name the same in every run: a new name adds a new comment.
 
 ## Publisher options
 
@@ -239,7 +244,7 @@ Passing several results directories with one token combines them into one report
 | `ALLURE_COMMENT_TOKEN`      | Optional Gitea, Forgejo, or GitLab comment credential                               |
 | `ALLURE_CONFIG`             | Defaults to `ci/allurerc.mjs` in the hub checkout                                   |
 | `ALLURE_OUTPUT`             | `allure-report`; **cleaned before generation**                                      |
-| `ALLURE_REPORT_NAME`        | `Allure Report`                                                                     |
+| `ALLURE_REPORT_NAME`        | `Allure Report`; a custom config sets `name` instead                                |
 | `ALLURE_SKIP_WITHOUT_TOKEN` | `true` skips when the helper has no token; cannot bypass missing Woodpecker secrets |
 
 Custom configs must keep `allureService: { accessToken: process.env.ALLURE_TOKEN }` and
@@ -261,7 +266,8 @@ For titles, units, groups, and metric quality gates, add `performance` and `qual
 
 ## Portable reports
 
-From the hub checkout, after installing dependencies:
+Run this from the hub checkout, after installing dependencies. Allure copies the checkout's `origin` URL into the
+report, so first check that `git remote get-url origin` shows no password or token.
 
 ```sh
 npx --no-install allure generate /path/to/allure-results --config docs/examples/offline-allurerc.mjs --output allure-offline --clean

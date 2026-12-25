@@ -13,4 +13,5 @@ HUB=${HUB:-$HOME/allure-portal-hub}
 #   pytest --alluredir=allure-results
 #   npx playwright test         -> allure-results
 # Run this after tests, even if they failed; this script returns the Allure exit status.
-node "$HUB/ci/local.mjs" "${1:-allure-results}"
+[ -n "${1:-}" ] || set -- allure-results
+node "$HUB/ci/local.mjs" "$@"

@@ -1,7 +1,12 @@
-const MARKER = "<!-- allure-portal-hub-report-summary -->";
-const PAGE_SIZE = 50;
-const MAX_PAGES = 100;
+const DEFAULT_NAME = "Allure Report";
 const TIMEOUT_MS = 30_000;
+
+// Reports with different names get their own comment, so that projects in a monorepo do not replace
+// each other's. The name is encoded because it could contain "-->".
+function commentMarker(reportName) {
+  const key = reportName === DEFAULT_NAME ? "" : `:${Buffer.from(reportName).toString("base64")}`;
+  return `<!-- allure-portal-hub-report-summary${key} -->`;
+}
 
 // Creates or updates the hub's PR summary comment. Only comments written by the token's own user
 // count as ours, so another author's copy of the marker is never edited.
@@ -10,14 +15,17 @@ export async function updateComment({
   repo,
   prNumber,
   token,
+  reportName = DEFAULT_NAME,
   body,
   fetcher = fetch,
 }) {
+  const marker = commentMarker(reportName);
   const repository = new URL(repositoryUrl);
   repository.pathname = `${repository.pathname.replace(/\/+$/, "")}/`;
   // Resolve relative to the repository so Gitea installed under a subpath keeps it.
   const apiBase = new URL("../../api/v1/", repository).href.replace(/\/$/, "");
-  const repoPath = repo.split("/").map(encodeURIComponent).join("/");
+  // ci/local.mjs takes repo from the git remote, which includes that subpath.
+  const repoPath = repo.split("/").slice(-2).map(encodeURIComponent).join("/");
   const comments = `${apiBase}/repos/${repoPath}/issues/${prNumber}/comments`;
   const request = (url, options = {}) =>
     fetcher(url, {
@@ -32,24 +40,21 @@ export async function updateComment({
   }
   const user = await userResponse.json();
 
-  let existing;
-  for (let page = 1; ; page++) {
-    const res = await request(`${comments}?limit=${PAGE_SIZE}&page=${page}`);
-    if (!res.ok) throw new Error(`Gitea comment lookup failed (HTTP ${res.status})`);
-    const batch = await res.json();
-    existing = batch.find(
-      (c) => c.user?.id === user.id && typeof c.body === "string" && c.body.startsWith(MARKER),
-    );
-    if (existing || batch.length < PAGE_SIZE) break;
-    if (page >= MAX_PAGES) throw new Error("Gitea comment pagination exceeded 5000 entries");
+  // Gitea and Forgejo do not page this list: one request returns every comment.
+  const commentsResponse = await request(comments);
+  if (!commentsResponse.ok) {
+    throw new Error(`Gitea comment lookup failed (HTTP ${commentsResponse.status})`);
   }
+  const existing = (await commentsResponse.json()).find(
+    (c) => c.user?.id === user.id && typeof c.body === "string" && c.body.startsWith(marker),
+  );
 
   const endpoint = existing
     ? `${apiBase}/repos/${repoPath}/issues/comments/${existing.id}`
     : comments;
   const res = await request(endpoint, {
     method: existing ? "PATCH" : "POST",
-    body: JSON.stringify({ body: `${MARKER}\n${body}` }),
+    body: JSON.stringify({ body: `${marker}\n${body}` }),
   });
   if (!res.ok) throw new Error(`Gitea comment update failed (HTTP ${res.status})`);
 }

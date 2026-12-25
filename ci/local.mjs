@@ -9,8 +9,13 @@ import { publish } from "./publish.mjs";
 
 // repository turns an https, scp-style or ssh:// git remote into the web URL and owner/repository.
 export function repository(remote) {
-  const scp = /^[^@/]+@([^:/]+):(.+)$/.exec(remote);
+  const scp = /^(?!https?:)[^@/]+@([^:/]+):(.+)$/i.exec(remote);
   const url = new URL(scp ? `https://${scp[1]}/${scp[2]}` : remote);
+  // Git rejects a password with an unescaped /, ? or #, but URL takes the rest of it for the path.
+  // An @ right after the host is fine, as in https://git.example/@user/app.
+  if (!scp && /..@/s.test(url.pathname + url.search + url.hash)) {
+    throw new Error("Invalid origin URL: write / ? # @ in its password as %2F %3F %23 %40");
+  }
   const repo = url.pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
   const server = ["http:", "https:"].includes(url.protocol)
     ? url.origin
@@ -19,7 +24,11 @@ export function repository(remote) {
 }
 
 export function localEnvironment(env = process.env, git = gitOutput) {
-  const { server, repo } = repository(git("remote", "get-url", "origin"));
+  const remote = git("remote", "get-url", "origin");
+  // Cut a login off an http(s) remote before URL parses it, because URL misreads some that Git
+  // accepts, such as DOMAIN\user:password. Like Git, look for it only before the path.
+  const clean = remote.replace(/^(https?:)[\\/\s]*[^/?#]*@/i, "$1//");
+  const { server, repo } = repository(clean);
   const checkedOutBranch = git("rev-parse", "--abbrev-ref", "HEAD");
   const branch = env.GITHUB_REF_NAME || checkedOutBranch;
   if (branch === "HEAD") throw new Error("Detached HEAD: set GITHUB_REF_NAME to the branch name");
@@ -30,9 +39,12 @@ export function localEnvironment(env = process.env, git = gitOutput) {
     GITHUB_REF_NAME: branch,
     GITHUB_SHA: git("rev-parse", "HEAD"),
     ...env,
-    // Native Allure reads Git directly; retain the adapter when overrides change its metadata.
+    // Native Allure reads Git directly; retain the adapter when overrides change its metadata, or
+    // when the remote may contain a secret, because Allure copies it into the report.
     ALLURE_LOCAL_BRANCH_COMPAT: String(
-      branch !== checkedOutBranch ||
+      clean !== remote ||
+        /[?#]|@.*@/s.test(remote) ||
+        branch !== checkedOutBranch ||
         (env.GITHUB_SERVER_URL !== undefined && env.GITHUB_SERVER_URL !== server) ||
         (env.GITHUB_REPOSITORY !== undefined && env.GITHUB_REPOSITORY !== repo),
     ),

@@ -80,22 +80,30 @@ export async function publish(env = process.env, args = process.argv.slice(2)) {
 export async function updatePrSummary(env, m, context, report, markdown) {
   const token = env.ALLURE_COMMENT_TOKEN;
   if (env.GITLAB_CI) {
-    await upsertGitlabJobNote({ token, summary: context, reportUrl: report.href });
+    try {
+      await upsertGitlabJobNote({ token, summary: context, reportUrl: report.href });
+    } catch (error) {
+      if (error.message !== "newer owned note exists") throw error;
+      console.log("PR comment skipped: a newer pipeline has already posted its summary.");
+    }
   } else if (["", "gitea", "forgejo"].includes(m.forge)) {
-    await updateComment({ ...m, token, body: markdown });
+    await updateComment({ ...m, token, reportName: report.name, body: markdown });
   } else {
-    console.log(`PR comment skipped: not supported on ${m.forge}. See allure-report/summary.md.`);
+    console.log(
+      `PR comment skipped: not supported on ${m.forge}. See summary.md in the output directory.`,
+    );
   }
 }
 
-// generate runs the pinned Allure CLI; its exit status reflects test results, not publication.
+// generate runs the pinned Allure CLI. Its exit status reports generation errors and failed
+// quality gates, not failed tests or publication.
 function generate(env, m, resultDirs, output) {
   const config = resolve(env.ALLURE_CONFIG || join(root, "ci/allurerc.mjs"));
   // The pinned package's Node entry point also works on Windows without shell quoting.
   const cli = join(root, "node_modules/allure/cli.js");
   const result = spawnSync(
     process.execPath,
-    [cli, "generate", ...resultDirs, "--config", config, "--output", output, "--clean"],
+    [cli, "generate", "--config", config, "--output", output, "--clean", "--", ...resultDirs],
     { env: ciEnvironment(env, m), stdio: "inherit" },
   );
   if (result.error) throw result.error;
@@ -127,7 +135,7 @@ export function publishedReport(context, token, previous) {
   }
   const id = remote.pathname.split("/")[1];
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error("Invalid published report ID");
-  return { href: remote.href, origin: origin.origin, id };
+  return { href: remote.href, origin: origin.origin, id, name: published[0].name };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
