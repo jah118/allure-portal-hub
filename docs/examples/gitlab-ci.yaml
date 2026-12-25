@@ -1,5 +1,8 @@
-# Consumer repository example. Set ALLURE_TOKEN as a masked CI/CD variable, and optionally
-# ALLURE_COMMENT_TOKEN as a project access token with the api scope for merge request comments.
+# Consumer repository example. Replace VERSION with a release: https://github.com/jah118/allure-portal-hub/releases
+# Set ALLURE_TOKEN as a masked CI/CD variable, and optionally ALLURE_COMMENT_TOKEN as a project access token
+# with the api scope for merge request comments. GitLab protects new variables, so only protected branches
+# get them. For other branches and merge requests, turn off "Protect variable"; everyone who can push can
+# then read the tokens.
 # Fork merge requests run in the fork without these variables, so the allure job fails with
 # "ALLURE_TOKEN is required" and publishes nothing; set ALLURE_SKIP_WITHOUT_TOKEN: "true" on it to skip instead.
 stages: [test, report]
@@ -26,7 +29,7 @@ tests:
 allure:
   stage: report
   image:
-    name: ghcr.io/jah118/allure-portal-hub-ci:v0.4.0
+    name: ghcr.io/jah118/allure-portal-hub-ci:VERSION
     # GitLab runs the script through a shell, so the image's publisher entry point must be cleared.
     entrypoint: [""]
   when: always

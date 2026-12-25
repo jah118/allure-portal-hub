@@ -76,7 +76,7 @@ func TestBranchPickerAndCISetup(t *testing.T) {
 	r.AddCookie(&http.Cookie{Name: "allure-portal-hub_session", Value: "setup-session"})
 	w = httptest.NewRecorder()
 	h.Portal().ServeHTTP(w, r)
-	for _, want := range []string{"Connect CI", "YOUR_FORGE", "YOUR_REGISTRY", "${{ secrets.ALLURE_TOKEN }}", "from_secret: allure_token", "trusted pipelines"} {
+	for _, want := range []string{"Set up CI", "${{ secrets.ALLURE_TOKEN }}", "from_secret: allure_token", "pipelines you trust"} {
 		if !strings.Contains(html.UnescapeString(w.Body.String()), want) {
 			t.Errorf("missing setup text: %s", want)
 		}

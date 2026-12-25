@@ -1,4 +1,5 @@
-# Uses the released publisher image from GHCR.
+# Uses the released publisher image from GHCR. Replace VERSION with a release:
+# https://github.com/jah118/allure-portal-hub/releases
 # This example requires both referenced secrets on push and trusted PR events.
 # Require approval for pull requests before enabling PR access to those secrets.
 steps:
@@ -9,13 +10,14 @@ steps:
       - npx playwright install --with-deps
       - npx playwright test
   - name: allure
-    image: ghcr.io/jah118/allure-portal-hub-ci:v0.4.0
+    image: ghcr.io/jah118/allure-portal-hub-ci:VERSION
     environment:
       ALLURE_TOKEN:
         from_secret: allure_token
       ALLURE_COMMENT_TOKEN:
         from_secret: allure_comment_token
-        # Omit this mapping if PR comments are not needed; do not reference a missing secret.
+        # A bot token with the read:user and write:issue scopes. Omit this mapping if PR comments are
+        # not needed; do not reference a missing secret.
     # Run after either test outcome. A failed test step keeps the pipeline failed.
     when:
       - status: [success, failure]

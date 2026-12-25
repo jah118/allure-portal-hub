@@ -1,0 +1,35 @@
+{{define "setup"}}
+<section class="panel" id="ci-setup">
+  <h2>Set up CI</h2>
+  <fieldset class="tabs">
+    <legend class="sr-only">CI system</legend>
+    {{- range .CI.Systems}}
+    <input class="sr-only" type="radio" name="ci" id="ci-{{.ID}}" {{if .Selected}}checked{{end}}>
+    <label for="ci-{{.ID}}">{{.Name}}</label>
+    <div>
+      <ol>
+        <li>Add the <a href="https://allurereport.org/docs/" rel="noreferrer">official Allure reporter ↗</a> for your
+          test framework. This example reads its results from <code>allure-results</code>.</li>
+        <li>{{if $.Token}}Save the token above{{else}}<a href="#token-name">Create a token</a> and save it{{end}} as
+          <code>{{.Secret}}</code>, {{.SecretPlace}}.</li>
+        <li>Add this {{.StepPlace}}:
+          <div class="snippet">
+            <pre tabindex="0">{{.Step}}</pre>
+            <button class="quiet" type="button" data-copy hidden>Copy</button>
+          </div>
+          {{- with $.CI.Releases}}
+          <p>Replace <code>VERSION</code> with a <a href="{{.}}" rel="noreferrer">release ↗</a>.</p>
+          {{- end}}
+        </li>
+      </ol>
+      <p class="muted">Or start from a <a href="{{$.CI.Docs}}examples/{{.Example}}" rel="noreferrer">complete pipeline ↗</a>
+        that can also comment on pull requests.</p>
+    </div>
+    {{- end}}
+  </fieldset>
+  <p class="muted">Reports go to <code>{{.ReportOrigin}}</code>, so your CI must be able to reach it. Reports and
+    attachments are public. Give tokens only to pipelines you trust.</p>
+  <p class="muted">For another CI system or your own machine, see <a href="{{.CI.Docs}}publishing.md" rel="noreferrer">Publish
+    reports ↗</a>.</p>
+</section>
+{{end}}

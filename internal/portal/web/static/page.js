@@ -22,6 +22,23 @@ for (const switcher of document.querySelectorAll("[data-project-switcher]")) {
   });
 }
 
+for (const button of document.querySelectorAll("[data-copy]")) {
+  const source = button.parentElement.querySelector("pre, textarea");
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+    } catch {
+      // Without HTTPS there is no clipboard API, but the browser can still copy a selection.
+      if (source.select) source.select();
+      else window.getSelection().selectAllChildren(source);
+      if (!document.execCommand("copy")) return;
+    }
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 2000);
+  });
+}
+
 const latestError = document.getElementById("latest-error");
 if (latestError?.open) {
   latestError.close();

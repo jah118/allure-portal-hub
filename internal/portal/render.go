@@ -21,7 +21,7 @@ var web embed.FS
 
 // views maps a view name to the layout combined with web/templates/<name>.html.
 var views = func() map[string]*template.Template {
-	layout := template.Must(template.New("layout.html").Funcs(templateFuncs).ParseFS(web, "web/templates/layout.html"))
+	layout := template.Must(template.New("layout.html").Funcs(templateFuncs).ParseFS(web, "web/templates/layout.html", "web/templates/setup.html"))
 	views := map[string]*template.Template{}
 	for _, name := range []string{"home", "login", "project", "admin", "edit", "token", "error"} {
 		views[name] = template.Must(template.Must(layout.Clone()).ParseFS(web, "web/templates/"+name+".html"))
@@ -146,13 +146,11 @@ type page struct {
 	ProjectLinks    []model.Project
 
 	// edit and token
-	CreateProject   bool
-	Tokens          []model.Token
-	TokenName       string
-	Token           string
-	GiteaSetup      string
-	WoodpeckerSetup string
-	GitLabSetup     string
+	CreateProject bool
+	Tokens        []model.Token
+	TokenName     string
+	Token         string
+	CI            ciGuide
 }
 
 func renderView(w io.Writer, view string, data page) error {
@@ -166,7 +164,7 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, view string, dat
 	}
 	data.Version, data.ReportOrigin = p.config.Version, p.config.ReportBaseURL
 	data.AnonymousProjects, data.AutoCreateProjects = p.config.AnonymousProjects, p.config.AutoCreateProjects
-	data.GiteaSetup, data.WoodpeckerSetup, data.GitLabSetup = giteaSetup, woodpeckerSetup, gitlabSetup
+	data.CI = newCIGuide(data.Project, p.config.Version)
 	var b bytes.Buffer
 	if err := renderView(&b, view, data); err != nil {
 		slog.Error("render page", "view", view, "error", err)

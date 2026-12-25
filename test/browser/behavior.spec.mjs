@@ -29,6 +29,32 @@ test("dismissing the confirmation keeps the token", async ({ page, portal }) => 
   expect(await portal.accepts(token)).toBe(true);
 });
 
+test("the CI guide starts with the project's forge and copies its step", async ({
+  page,
+  context,
+  portal,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const project = await portal.createProject({ repositoryUrl: "https://gitlab.com/team/app" });
+  // Strict locators also prove that only one CI shows at a time.
+  const step = page.locator("pre:visible");
+  await page.goto(`/p/${project.slug}`);
+  await page.getByRole("link", { name: "Set up CI" }).click();
+  await expect(page.getByRole("radio", { name: "GitLab" })).toBeChecked();
+  await expect(step).toContainText("stage: .post");
+
+  // The corner of the first tab must not reach another tab's hidden radio button.
+  await page.getByText("GitHub", { exact: true }).click({ position: { x: 8, y: 8 } });
+  await expect(step).toContainText("uses: jah118/allure-portal-hub@");
+  await page.getByText("Woodpecker", { exact: true }).click();
+  await expect(step).toContainText("from_secret: allure_token");
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  // Windows stores copied text with its own line endings.
+  expect(copied.replaceAll("\r\n", "\n")).toBe(await step.textContent());
+});
+
 test("deleting the last project shows the empty state", async ({ visitor, portal }) => {
   // Administrators see every project, so only a developer can run out of them.
   const developer = await portal.createDeveloper();

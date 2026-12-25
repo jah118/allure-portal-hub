@@ -127,8 +127,10 @@ For a shareable single-file report, see [portable reports](docs/publishing.md#po
 Tests use their normal Allure reporter and language toolchain. Publishing uses Node 24+.
 Java is not needed on the server.
 
+The project's settings show the steps for your CI, with the publishing step ready to copy. For a complete pipeline:
+
 1. Configure the reporter to write `allure-results`, or adjust the example's results path.
-2. Copy an example below and replace its publisher URL/commit or image tag with a pinned release.
+2. Copy an example below and replace any `VERSION` in it with a [release](https://github.com/jah118/allure-portal-hub/releases).
 3. Save the project token as the CI secret shown below. Publish after either test outcome, keeping test failures visible.
 
 | Platform                | Publishing                                         | Token secret   | Example                                       |

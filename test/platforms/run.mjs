@@ -340,7 +340,7 @@ async function actionsPlatform({
   let flow = await example("gitea-actions.yaml");
   flow = replaceOnce(
     flow,
-    /uses: https:\/\/git\.example\.com\/infra\/allure-portal-hub@PINNED_COMMIT/,
+    /uses: https:\/\/github\.com\/jah118\/allure-portal-hub@VERSION/,
     `uses: ${internal}/ci-bot/publisher@${sha}`,
   );
   flow = replaceOnce(
@@ -564,7 +564,7 @@ async function woodpeckerPlatform() {
   let flow = await example("woodpecker.yaml");
   flow = replaceOnce(
     flow,
-    /image: ghcr\.io\/jah118\/allure-portal-hub-ci:v[\d.]+/,
+    /image: ghcr\.io\/jah118\/allure-portal-hub-ci:VERSION/,
     `image: ${publisherImage}`,
   );
   flow = replaceOnce(
@@ -651,7 +651,7 @@ async function woodpeckerGitlabPlatform() {
   let flow = await example("woodpecker.yaml");
   flow = replaceOnce(
     flow,
-    /image: ghcr\.io\/jah118\/allure-portal-hub-ci:v[\d.]+/,
+    /image: ghcr\.io\/jah118\/allure-portal-hub-ci:VERSION/,
     `image: ${publisherImage}`,
   );
   flow = replaceOnce(
@@ -836,7 +836,7 @@ async function gitlabPlatform() {
   let flow = await example("gitlab-ci.yaml");
   flow = replaceOnce(
     flow,
-    /name: ghcr\.io\/jah118\/allure-portal-hub-ci:v[\d.]+/,
+    /name: ghcr\.io\/jah118\/allure-portal-hub-ci:VERSION/,
     `name: ${publisherImage}`,
   );
   flow = replaceOnce(

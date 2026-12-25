@@ -125,20 +125,53 @@ func TestEditPagePublishingSetting(t *testing.T) {
 	}
 }
 
-func TestEditPageShowsSetupForEachCI(t *testing.T) {
-	var rendered bytes.Buffer
-	data := page{GiteaSetup: giteaSetup, WoodpeckerSetup: woodpeckerSetup, GitLabSetup: gitlabSetup}
-	if err := renderView(&rendered, "edit", data); err != nil {
-		t.Fatal(err)
-	}
-	got := html.UnescapeString(rendered.String())
-	for _, setup := range []string{giteaSetup, woodpeckerSetup, gitlabSetup} {
-		if !strings.Contains(got, setup) {
-			t.Errorf("edit page is missing setup snippet:\n%s", setup)
+func TestCIGuidePinsThisRelease(t *testing.T) {
+	for version, pinned := range map[string]string{
+		"v1.2.3":      "v1.2.3",
+		"v1.3.0-rc.1": "v1.3.0-rc.1",
+		// Source builds have no published action or image.
+		"dev": "VERSION",
+		"v0.7.1-0.20261224094854-a67f33fa4927+dirty": "VERSION",
+	} {
+		var rendered bytes.Buffer
+		if err := renderView(&rendered, "edit", page{CI: newCIGuide(model.Project{}, version)}); err != nil {
+			t.Fatal(err)
+		}
+		got := html.UnescapeString(rendered.String())
+		for _, publisher := range []string{
+			"uses: jah118/allure-portal-hub@",
+			"uses: https://github.com/jah118/allure-portal-hub@",
+			"name: ghcr.io/jah118/allure-portal-hub-ci:",
+			"image: ghcr.io/jah118/allure-portal-hub-ci:",
+		} {
+			if !strings.Contains(got, publisher+pinned+"\n") {
+				t.Errorf("%s: no step with %s%s", version, publisher, pinned)
+			}
+		}
+		if strings.Contains(got, "Replace <code>VERSION</code>") != (pinned == "VERSION") {
+			t.Errorf("%s: wrong hint about the version", version)
 		}
 	}
-	if strings.Contains(got, "GITEA_TOKEN") {
-		t.Error("edit page still names the old comment token")
+}
+
+func TestCIGuideSelectsTheProjectsForge(t *testing.T) {
+	for _, tc := range []struct{ repository, branches, want string }{
+		{"", "", "github"},
+		{"https://github.com/team/app", "", "github"},
+		{"https://gitlab.com/team/app", "", "gitlab"},
+		{"https://codeberg.org/team/app", "", "gitea"},
+		{"https://git.example/team/app", "https://git.example/team/app/-/tree/{branch}", "gitlab"},
+		{"https://git.example/team/app", "https://git.example/team/app/src/branch/{branch}", "gitea"},
+	} {
+		var selected []string
+		for _, ci := range newCIGuide(model.Project{RepositoryURL: tc.repository, BranchURLTemplate: tc.branches}, "dev").Systems {
+			if ci.Selected {
+				selected = append(selected, ci.ID)
+			}
+		}
+		if len(selected) != 1 || selected[0] != tc.want {
+			t.Errorf("%s %s: selected %v, want %s", tc.repository, tc.branches, selected, tc.want)
+		}
 	}
 }
 
@@ -201,7 +234,7 @@ func TestEmptyProjectNavigation(t *testing.T) {
 	if err := renderView(&b, "project", data); err != nil {
 		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"data-latest", "/branches/delete", "<table>", "Publish from CI"} {
+	for _, unwanted := range []string{"data-latest", "/branches/delete", "<table>", "Set up CI"} {
 		if strings.Contains(b.String(), unwanted) {
 			t.Errorf("empty history contains %q", unwanted)
 		}

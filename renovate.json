@@ -9,7 +9,7 @@
   ],
   "ignorePaths": ["**/node_modules/**"],
   "ignoreDeps": [
-    "https://git.example.com/infra/allure-portal-hub",
+    "https://github.com/jah118/allure-portal-hub",
     "ghcr.io/jah118/allure-portal-hub-ci"
   ],
   "timezone": "Europe/Copenhagen",
