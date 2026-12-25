@@ -123,6 +123,44 @@ test("local repository overrides reach Allure's detector without a branch overri
   assert.equal(ciEnvironment(unchanged, metadata(unchanged)).DRONE_REPO, undefined);
 });
 
+test("a git remote with credentials reaches Allure only as its clean URL", () => {
+  const checkout = (remote) =>
+    localEnvironment(
+      {},
+      (...args) =>
+        ({
+          "remote get-url origin": remote,
+          "rev-parse --abbrev-ref HEAD": "main",
+          "rev-parse HEAD": "abc123",
+        })[args.join(" ")],
+    );
+  for (const remote of [
+    "https://bot:secret@github.com/team/app.git",
+    // Git accepts these too, but URL parsers can read them differently.
+    "https:///bot:secret@github.com/team/app.git",
+    "HTTPS://bot:secret@github.com/team/app.git",
+    "https://CORP\\bot:secret@github.com/team/app.git",
+    "bot@secret@github.com:team/app.git",
+    "https://github.com/team/app.git?token=secret",
+  ]) {
+    const env = checkout(remote);
+    // Without the adapter, Allure reads the remote itself and copies its URL into the report.
+    const childEnv = ciEnvironment(env, metadata(env));
+    assert.equal(childEnv.DRONE_REPO_LINK, "https://github.com/team/app", remote);
+    assert.ok(!JSON.stringify(childEnv).includes("secret"), remote);
+  }
+  const inPath = metadata(checkout("https://bot:secret@git.example/@alice.example/app.git"));
+  assert.equal(inPath.repositoryUrl, "https://git.example/@alice.example/app");
+  // URL would read this as host bot, port 12 and a path that contains the rest of the password.
+  assert.throws(
+    () => checkout("https://bot:12/secret@github.com/team/app.git"),
+    (error) => error.message.includes("%2F") && !error.message.includes("secret"),
+  );
+  // On its own, ci/publish.mjs has not checked the remote, so Allure must not read it.
+  const m = { repo: "team/app", repositoryUrl: "https://github.com/team/app" };
+  assert.equal(ciEnvironment({}, m).DRONE_REPO, "team/app");
+});
+
 test("local environment comes from git and explicit variables win", () => {
   const git = (...args) =>
     ({

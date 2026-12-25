@@ -163,8 +163,9 @@ export function metadata(env, event = {}) {
 // generic CI type for the others, so they supply publishing identity and PR history through its
 // Drone detector. Their reports show a Drone icon even though no Drone service is involved.
 export function ciEnvironment(env, m) {
+  // Allure may only read the Git remote once ci/local.mjs has checked it for credentials.
   const nativeLocal =
-    !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT !== "true";
+    !m.run && !m.buildUrl && !m.prNumber && env.ALLURE_LOCAL_BRANCH_COMPAT === "false";
   if (m.native) return { ...env, ...OTHER_CI };
   // Allure checks for Jenkins last, so only a local run can be mistaken for it.
   if (nativeLocal) return { ...env, ...OTHER_CI, JENKINS_URL: "" };
