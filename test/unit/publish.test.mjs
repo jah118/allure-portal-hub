@@ -313,8 +313,10 @@ for (const [forge, repo, prUrl] of [
 test("PR summaries use the Gitea API only where it exists", async () => {
   const fetcher = globalThis.fetch;
   const requests = [];
-  globalThis.fetch = async (url) => {
+  let posted;
+  globalThis.fetch = async (url, { body }) => {
     requests.push(String(url));
+    posted = body;
     return { ok: true, json: async () => (String(url).endsWith("/user") ? { id: 7 } : []) };
   };
   const m = { repositoryUrl: "https://git.example/team/app", repo: "team/app", prNumber: "4" };
@@ -326,8 +328,9 @@ test("PR summaries use the Gitea API only where it exists", async () => {
     assert.deepEqual(requests, []);
     for (const forge of ["", "gitea", "forgejo"]) {
       requests.length = 0;
-      await updatePrSummary(env, { ...m, forge }, {}, {}, "Summary");
+      await updatePrSummary(env, { ...m, forge }, {}, { name: "API" }, "Summary");
       assert.equal(requests[0], "https://git.example/api/v1/user");
+      assert.match(posted, /report-summary:QVBJ -->/);
     }
   } finally {
     globalThis.fetch = fetcher;
@@ -535,6 +538,39 @@ test("Gitea creates the first summary in a thread that already has many comments
   });
   assert.deepEqual(methods, ["GET", "GET", "POST"]);
 });
+test("each report name keeps its own Gitea comment", async () => {
+  const thread = [];
+  const publish = (reportName, body) =>
+    updateComment({
+      repositoryUrl: "https://git.example/team/app",
+      repo: "team/app",
+      prNumber: "4",
+      token: "secret",
+      reportName,
+      body,
+      fetcher: async (url, options) => {
+        const comment = options.body && { user: { id: 7 }, ...JSON.parse(options.body) };
+        if (options.method === "POST") thread.push({ ...comment, id: thread.length });
+        if (options.method === "PATCH") Object.assign(thread[url.split("/").at(-1)], comment);
+        return { ok: true, json: async () => (url.endsWith("/user") ? { id: 7 } : thread) };
+      },
+    });
+  // "-->" would end the HTML comment that holds the marker.
+  for (const run of ["first run", "second run"]) {
+    for (const name of ["Allure Report", "API", "API --> UI"])
+      await publish(name, `${name}, ${run}`);
+  }
+  const marker = "<!-- allure-portal-hub-report-summary";
+  assert.deepEqual(
+    thread.map((comment) => comment.body),
+    [
+      // Unchanged for the default name, so that comments from earlier versions are still found.
+      `${marker} -->\nAllure Report, second run`,
+      `${marker}:QVBJ -->\nAPI, second run`,
+      `${marker}:QVBJIC0tPiBVSQ== -->\nAPI --> UI, second run`,
+    ],
+  );
+});
 test("Gitea rejects failed identity lookups before changing comments", async () => {
   let calls = 0;
   await assert.rejects(
@@ -637,7 +673,7 @@ test("published reports must come from this run and the token's own Storage orig
   const token = (url, prefix = "ars1") =>
     `${prefix}.${Buffer.from(JSON.stringify({ url })).toString("base64url")}.signature`;
   const ctx = (...reports) => ({ reports });
-  const report = (remoteHref, published = true) => ({ published, remoteHref });
+  const report = (remoteHref, published = true) => ({ published, remoteHref, name: "API" });
   const good = token("https://reports.example");
 
   assert.deepEqual(
@@ -650,6 +686,7 @@ test("published reports must come from this run and the token's own Storage orig
       href: "https://reports.example/run-1/awesome/index.html",
       origin: "https://reports.example",
       id: "run-1",
+      name: "API",
     },
   );
   // The previous run's summary and unpublished reports are not this run's publication.

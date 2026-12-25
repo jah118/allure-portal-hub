@@ -87,7 +87,7 @@ export async function updatePrSummary(env, m, context, report, markdown) {
       console.log("PR comment skipped: a newer pipeline has already posted its summary.");
     }
   } else if (["", "gitea", "forgejo"].includes(m.forge)) {
-    await updateComment({ ...m, token, body: markdown });
+    await updateComment({ ...m, token, reportName: report.name, body: markdown });
   } else {
     console.log(
       `PR comment skipped: not supported on ${m.forge}. See summary.md in the output directory.`,
@@ -135,7 +135,7 @@ export function publishedReport(context, token, previous) {
   }
   const id = remote.pathname.split("/")[1];
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error("Invalid published report ID");
-  return { href: remote.href, origin: origin.origin, id };
+  return { href: remote.href, origin: origin.origin, id, name: published[0].name };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

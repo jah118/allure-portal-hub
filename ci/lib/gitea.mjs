@@ -1,5 +1,12 @@
-const MARKER = "<!-- allure-portal-hub-report-summary -->";
+const DEFAULT_NAME = "Allure Report";
 const TIMEOUT_MS = 30_000;
+
+// Reports with different names get their own comment, so that projects in a monorepo do not replace
+// each other's. The name is encoded because it could contain "-->".
+function commentMarker(reportName) {
+  const key = reportName === DEFAULT_NAME ? "" : `:${Buffer.from(reportName).toString("base64")}`;
+  return `<!-- allure-portal-hub-report-summary${key} -->`;
+}
 
 // Creates or updates the hub's PR summary comment. Only comments written by the token's own user
 // count as ours, so another author's copy of the marker is never edited.
@@ -8,9 +15,11 @@ export async function updateComment({
   repo,
   prNumber,
   token,
+  reportName = DEFAULT_NAME,
   body,
   fetcher = fetch,
 }) {
+  const marker = commentMarker(reportName);
   const repository = new URL(repositoryUrl);
   repository.pathname = `${repository.pathname.replace(/\/+$/, "")}/`;
   // Resolve relative to the repository so Gitea installed under a subpath keeps it.
@@ -37,7 +46,7 @@ export async function updateComment({
     throw new Error(`Gitea comment lookup failed (HTTP ${commentsResponse.status})`);
   }
   const existing = (await commentsResponse.json()).find(
-    (c) => c.user?.id === user.id && typeof c.body === "string" && c.body.startsWith(MARKER),
+    (c) => c.user?.id === user.id && typeof c.body === "string" && c.body.startsWith(marker),
   );
 
   const endpoint = existing
@@ -45,7 +54,7 @@ export async function updateComment({
     : comments;
   const res = await request(endpoint, {
     method: existing ? "PATCH" : "POST",
-    body: JSON.stringify({ body: `${MARKER}\n${body}` }),
+    body: JSON.stringify({ body: `${marker}\n${body}` }),
   });
   if (!res.ok) throw new Error(`Gitea comment update failed (HTTP ${res.status})`);
 }

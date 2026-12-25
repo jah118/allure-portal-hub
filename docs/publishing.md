@@ -232,6 +232,9 @@ PR links use the run's published metadata. Branches must already exist on the fo
 Create a project and token per subproject; all can use the same repository URL.
 Use separate working directories or `ALLURE_OUTPUT` paths for parallel publications: generation cleans its output directory.
 Passing several results directories with one token combines them into one report.
+On Gitea and Forgejo, give each project its own report name, or their PR comments replace each other.
+Set `ALLURE_REPORT_NAME` (for the action, under `env` on its step) or `name` in a custom config.
+Keep the name the same in every run: a new name adds a new comment.
 
 ## Publisher options
 
@@ -241,7 +244,7 @@ Passing several results directories with one token combines them into one report
 | `ALLURE_COMMENT_TOKEN`      | Optional Gitea, Forgejo, or GitLab comment credential                               |
 | `ALLURE_CONFIG`             | Defaults to `ci/allurerc.mjs` in the hub checkout                                   |
 | `ALLURE_OUTPUT`             | `allure-report`; **cleaned before generation**                                      |
-| `ALLURE_REPORT_NAME`        | `Allure Report`                                                                     |
+| `ALLURE_REPORT_NAME`        | `Allure Report`; a custom config sets `name` instead                                |
 | `ALLURE_SKIP_WITHOUT_TOKEN` | `true` skips when the helper has no token; cannot bypass missing Woodpecker secrets |
 
 Custom configs must keep `allureService: { accessToken: process.env.ALLURE_TOKEN }` and
