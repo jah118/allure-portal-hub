@@ -24,6 +24,10 @@ func TestTokenForms(t *testing.T) {
 	if w.Code != 200 || issued == "" {
 		t.Fatalf("issue: %d %s", w.Code, w.Body)
 	}
+	// Projects can share a name, so the page shows the slug as well.
+	if !strings.Contains(w.Body.String(), "publishing access to one (one)") {
+		t.Error("the token page must show the project's name and slug")
+	}
 	tokens, err := h.Store.Tokens(ctx, "one")
 	if err != nil || len(tokens) != 1 || tokens[0].Name != "Nightly" {
 		t.Fatalf("issued token not stored: %v %+v", err, tokens)
