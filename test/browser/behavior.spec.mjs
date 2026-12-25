@@ -43,6 +43,9 @@ test("the CI guide starts with the project's forge and copies its step", async (
   await expect(page.getByRole("radio", { name: "GitLab" })).toBeChecked();
   await expect(step).toContainText("stage: .post");
 
+  // The corner of the first tab must not reach another tab's hidden radio button.
+  await page.getByText("GitHub", { exact: true }).click({ position: { x: 8, y: 8 } });
+  await expect(step).toContainText("uses: jah118/allure-portal-hub@");
   await page.getByText("Woodpecker", { exact: true }).click();
   await expect(step).toContainText("from_secret: allure_token");
   await page.getByRole("button", { name: "Copy" }).click();

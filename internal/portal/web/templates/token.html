@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="narrow">
   <h1>Your CI token</h1>
-  <p>Copy this token now. Store it as <code>ALLURE_TOKEN</code> in your CI secrets.</p>
+  <p>Copy this token now. {{if .Session.User.ID}}Store it as <code>ALLURE_TOKEN</code> in your CI secrets.{{else}}The steps below show where to save it.{{end}}</p>
   <label>Token<textarea rows="7" readonly spellcheck="false">{{.Token}}</textarea></label>
   <button class="quiet" type="button" data-copy hidden>Copy</button>
   {{- if not .Project.Slug}}

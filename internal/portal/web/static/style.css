@@ -41,7 +41,8 @@ input:focus-visible,
 pre:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+.tabs > input:focus-visible + label {
   outline: 3px solid #a599f4;
   outline-offset: 3px;
 }
@@ -373,11 +374,6 @@ label small {
   padding: 0;
   border: 0;
 }
-.tabs > input {
-  position: absolute;
-  width: auto;
-  opacity: 0;
-}
 .tabs > label {
   padding: 8px 14px;
   border: 1px solid var(--line);
@@ -388,10 +384,6 @@ label small {
   background: #eeebff;
   border-color: var(--accent);
   color: var(--accent);
-}
-.tabs > input:focus-visible + label {
-  outline: 3px solid #a599f4;
-  outline-offset: 3px;
 }
 .tabs > div {
   display: none;
@@ -697,7 +689,7 @@ footer {
   font-size: 12px;
   font-weight: 400;
 }
-.project-menu [hidden] {
+[hidden] {
   display: none;
 }
 dialog {
@@ -727,7 +719,7 @@ nav .muted,
 .card .mono,
 .heading p,
 .narrow p,
-details.panel p,
+.panel p,
 .project-switcher summary {
   overflow-wrap: anywhere;
 }

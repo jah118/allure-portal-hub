@@ -14,45 +14,48 @@ const (
 
 // ciGuide shows how to publish from each CI system with this portal's own release.
 type ciGuide struct {
-	Release string // empty for source builds, which have no published action or image
-	Docs    string // link to this version's docs folder
-	Systems []ciSystem
+	Releases string // where to find a value for VERSION; empty if the steps name this portal's release
+	Docs     string // this version's docs folder
+	Systems  []ciSystem
 }
 
 // ciSystem is template data so the runner's expressions in Step are displayed literally.
 type ciSystem struct {
-	ID, Name string
-	Secret   string // what to save the token as
-	Save     string // where to save it, continuing the sentence
-	Add      string // what Step is and where it goes, continuing "Add this"
-	Step     string
-	Example  string // the complete pipeline in docs/examples
-	Selected bool
+	ID, Name    string
+	Secret      string // the name to save the token under
+	SecretPlace string // where to save it, continuing the sentence
+	StepPlace   string // what Step is and where it goes, continuing "Add this"
+	Step        string
+	Example     string // the complete pipeline in docs/examples
+	Selected    bool
 }
 
 var releaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+(-rc\.\d+)?$`)
 
 func newCIGuide(project model.Project, version string) ciGuide {
-	guide := ciGuide{Release: version, Docs: hubRepository + "/blob/" + version + "/docs/"}
+	guide := ciGuide{Docs: hubRepository + "/blob/" + version + "/docs/"}
 	if !releaseVersion.MatchString(version) {
-		guide = ciGuide{Docs: hubRepository + "/blob/main/docs/"}
+		// Source builds have no published action or image.
+		guide = ciGuide{Docs: hubRepository + "/blob/main/docs/", Releases: hubRepository + "/releases"}
 		version = "VERSION"
 	}
 	guide.Systems = []ciSystem{
 		{
 			ID: "github", Name: "GitHub",
-			Secret:  "ALLURE_TOKEN",
-			Save:    "a repository secret under Settings → Secrets and variables → Actions",
-			Add:     "step after the tests in your workflow",
-			Step:    actionStep(strings.TrimPrefix(hubRepository, "https://github.com/") + "@" + version),
+			Secret:      "ALLURE_TOKEN",
+			SecretPlace: "a repository secret under Settings → Secrets and variables → Actions",
+			StepPlace:   "step after the tests in your workflow",
+			// GitHub withholds repository secrets from Dependabot, so its runs cannot publish.
+			Step: actionStep(strings.TrimPrefix(hubRepository, "https://github.com/")+"@"+version,
+				"github.actor != 'dependabot[bot]' && "),
 			Example: "github-actions.yaml",
 		},
 		{
 			ID: "gitlab", Name: "GitLab",
 			Secret: "ALLURE_TOKEN",
-			Save: "a masked variable under Settings → CI/CD → Variables. " +
-				`Turn off "Protect variable" to publish from every branch`,
-			Add: "job to your pipeline. Your test job must also keep its results, as the last lines show",
+			SecretPlace: "a masked variable under Settings → CI/CD → Variables. To publish from every branch, " +
+				`turn off "Protect variable"; everyone who can push can then read the token`,
+			StepPlace: "job to your pipeline. The comments at the end are about your test job",
 			Step: `allure:
   stage: .post
   image:
@@ -62,26 +65,28 @@ func newCIGuide(project model.Project, version string) ciGuide {
   script:
     - node /opt/allure-portal-hub/ci/publish.mjs allure-results
 
-# In your test job:
+# In your test job, keep the results, also when tests fail:
 #   artifacts:
 #     when: always
-#     paths: [allure-results]`,
+#     paths: [allure-results]
+# If your test job has rules, copy them to the allure job,
+# but change any "when: on_success" to "when: always".`,
 			Example: "gitlab-ci.yaml",
 		},
 		{
 			ID: "gitea", Name: "Gitea / Forgejo",
-			Secret:  "ALLURE_TOKEN",
-			Save:    "a repository secret under Settings → Actions → Secrets",
-			Add:     "step after the tests in your workflow",
-			Step:    actionStep(hubRepository + "@" + version),
-			Example: "gitea-actions.yaml",
+			Secret:      "ALLURE_TOKEN",
+			SecretPlace: "a repository secret under Settings → Actions → Secrets",
+			StepPlace:   "step after the tests in your workflow",
+			Step:        actionStep(hubRepository+"@"+version, ""),
+			Example:     "gitea-actions.yaml",
 		},
 		{
 			ID: "woodpecker", Name: "Woodpecker",
 			Secret: "allure_token",
-			Save: "a repository secret for push and pull request events. " +
+			SecretPlace: "a repository secret for push and pull request events. " +
 				"Require approval for pull requests, so that strangers cannot use it",
-			Add: "step after the tests in your pipeline",
+			StepPlace: "step after the tests in your pipeline",
 			Step: `- name: allure
   image: ` + publisherImage + version + `
   environment:
@@ -100,10 +105,10 @@ func newCIGuide(project model.Project, version string) ciGuide {
 	return guide
 }
 
-// actionStep runs this repository's composite action, skipping pull requests from forks.
-func actionStep(uses string) string {
+// actionStep runs this repository's composite action. It skips pull requests from forks, which get no token.
+func actionStep(uses, condition string) string {
 	return `- name: Publish Allure
-  if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+  if: ${{ always() && ` + condition + `(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
   uses: ` + uses + `
   with:
     token: ${{ secrets.ALLURE_TOKEN }}
