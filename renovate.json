@@ -8,7 +8,10 @@
     "helpers:pinGitHubActionDigests"
   ],
   "ignorePaths": ["**/node_modules/**"],
-  "ignoreDeps": ["https://git.example.com/infra/allure-portal-hub"],
+  "ignoreDeps": [
+    "https://github.com/jah118/allure-portal-hub",
+    "ghcr.io/jah118/allure-portal-hub-ci"
+  ],
   "timezone": "Europe/Copenhagen",
   "schedule": ["before 9am on monday"],
   "prConcurrentLimit": 5,
@@ -112,11 +115,6 @@
       "matchFileNames": ["Dockerfile.ci"],
       "matchDepNames": ["alpine"],
       "groupName": "Node.js runtime"
-    },
-    {
-      "description": "Our publisher image in the CI examples: no digest, because readers replace the tag and a digest would override it",
-      "matchPackageNames": ["ghcr.io/jah118/allure-portal-hub-ci"],
-      "pinDigests": false
     },
     {
       "description": "Storage upgrades need the compatibility suite and a separate review",

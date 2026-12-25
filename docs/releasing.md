@@ -39,9 +39,6 @@ and arm64, signs their build provenance, and creates release notes with digests 
 The provenance bundles are attached to the release. Only stable releases update `latest`.
 Tags must point to commits in `main` history. Releases run one at a time.
 
-A released portal shows its own version in its CI guide. For the [CI examples](examples), Renovate opens a pull
-request with the new publisher image on the next Monday.
-
 ## If it fails
 
 - **Tag validation failed:** correct the version, commit, or missing tag message. If no release or images were published, remove the rejected

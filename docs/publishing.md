@@ -66,8 +66,7 @@ composite action, the `allure-portal-hub-ci` container image, or Node directly. 
 the official Allure CLI and action instead.
 
 1. Copy an example below into your test repository's CI configuration.
-2. Replace the publisher URL and `PINNED_COMMIT`, or the image tag, with a pinned
-   [release](https://github.com/jah118/allure-portal-hub/releases).
+2. Replace any `VERSION` in it with a [release](https://github.com/jah118/allure-portal-hub/releases).
 3. Add the project token as a secret and configure your reporter to write `allure-results`.
 
 The examples use Playwright with `allure-playwright` configured and a committed lockfile.
@@ -85,14 +84,17 @@ For another CI system, use the [custom CI example](#other-ci-systems) below.
 
 ### Platform setup
 
-- **Gitea / Forgejo:** use the composite action from a pinned commit. Keep the same-repository PR guard.
+- **Gitea / Forgejo:** use the composite action from a release. If your runners cannot reach GitHub, mirror this
+  repository and use the mirror's address. Keep the same-repository PR guard.
   For comments, pass a bot token with `read:user` and `write:issue` scopes as `comment-token`.
   Serialize concurrent runs for the same PR to avoid duplicate first comments.
 - **GitHub:** add the pinned `allure` CLI to your test project's lockfile and copy
   [ci/allurerc.mjs](../ci/allurerc.mjs) to `allurerc.mjs`. The example publishes with the CLI, then uses
   the official `allure-action` for comments and checks with `GITHUB_TOKEN`.
 - **GitLab:** keep the empty image entry point and the test job's result artifacts.
-  GitLab protects new variables by default; turn off **Protect variable** to publish from every branch.
+  GitLab protects new variables by default, so only protected branches can publish. To publish from other branches
+  or comment on merge requests, turn off **Protect variable**. Everyone who can push can then read the tokens, and
+  so can the pipeline of a fork that you run in the parent project.
   For merge request notes, set `ALLURE_COMMENT_TOKEN` to a project access token with `api` scope.
   A CI job token is insufficient.
 - **Woodpecker:** allow secrets for push and trusted PR events; require approval before exposing them to PRs.
