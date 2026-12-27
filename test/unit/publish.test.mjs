@@ -670,6 +670,11 @@ test("a metadata retry reuses the same publication and hides server errors", asy
   calls.mock.mockImplementation(async () => new Response(null, { status: 401 }));
   assert.equal(await publishCI({ ...env, GITHUB_RUN_ATTEMPT: "1" }, []), 1);
   assert.match(errors.mock.calls.at(-1).arguments[0], /rejected ALLURE_TOKEN/);
+  calls.mock.mockImplementation(
+    async () => new Response(null, { status: 403, headers: { "cf-mitigated": "challenge" } }),
+  );
+  assert.equal(await publishCI({ ...env, GITHUB_RUN_ATTEMPT: "1" }, []), 1);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /^Cloudflare challenged/);
 });
 
 test("missing publishing secrets skip only when explicitly requested", async () => {

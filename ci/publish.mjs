@@ -186,6 +186,9 @@ export function checkedOrigin(env) {
   return origin;
 }
 
+const CHALLENGED =
+  "Cloudflare challenged the request before it reached the report server. Let CI runners past the zone's bot protection.";
+
 // Allure adds a job or PR suffix to the configured name. Look up the exact run
 // and attempt on the published branch, even for PRs that compare against main.
 async function previousPublication(origin, env, m) {
@@ -198,6 +201,10 @@ async function previousPublication(origin, env, m) {
   }).catch(() => {
     throw new Error("Unable to reach the report server. Check DNS, TLS and network access.");
   });
+  // Cloudflare marks its own challenge responses; those never reached the report server.
+  if (response.headers.get("cf-mitigated") === "challenge") {
+    throw new Error(CHALLENGED);
+  }
   if (response.status === 401 || response.status === 403) {
     throw new Error("The report server rejected ALLURE_TOKEN. Check the project and token status.");
   }
@@ -237,6 +244,7 @@ export async function publishCI(env, dirs) {
         "ALLURE_TOKEN must be the complete project publishing token.",
         "Unable to reach the report server. Check DNS, TLS and network access.",
         "The report server rejected ALLURE_TOKEN. Check the project and token status.",
+        CHALLENGED,
         "Unable to check report history.",
         "Report uploaded, but CI metadata could not be saved.",
       ].includes(error.message)
