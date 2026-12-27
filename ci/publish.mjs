@@ -167,9 +167,19 @@ export function checkedOrigin(env) {
   const expected = env.ALLURE_REPORT_URL;
   if (!env.ALLURE_TOKEN || !expected)
     throw new Error("Configure ALLURE_TOKEN and ALLURE_REPORT_URL.");
-  if (!/^https:\/\/[^\s/@?#\\]+\/?$/i.test(expected)) throw new Error("Invalid report origin");
-  const origin = new URL(expected).origin;
-  const actual = tokenOrigin(env.ALLURE_TOKEN);
+  let origin;
+  try {
+    if (!/^https:\/\/[^\s/@?#\\]+\/?$/i.test(expected)) throw new Error();
+    origin = new URL(expected).origin;
+  } catch {
+    throw new Error("ALLURE_REPORT_URL must be an HTTPS origin without a path, query or fragment.");
+  }
+  let actual;
+  try {
+    actual = tokenOrigin(env.ALLURE_TOKEN);
+  } catch {
+    throw new Error("ALLURE_TOKEN must be the complete project publishing token.");
+  }
   if (actual.origin !== origin) {
     throw new Error("Report origin mismatch");
   }
@@ -179,15 +189,19 @@ export function checkedOrigin(env) {
 // Allure adds a job or PR suffix to the configured name. Look up the exact run
 // and attempt on the published branch, even for PRs that compare against main.
 async function previousPublication(origin, env, m) {
-  if (env.GITHUB_RUN_ATTEMPT === "1") return;
   const url = new URL("/api/history", origin);
   url.search = new URLSearchParams({ branch: m.branch, limit: "100" });
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${env.ALLURE_TOKEN}` },
     redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => {
+    throw new Error("Unable to reach the report server. Check DNS, TLS and network access.");
   });
-  if (!response.ok) throw new Error("Unable to check previous publication");
+  if (response.status === 401 || response.status === 403) {
+    throw new Error("The report server rejected ALLURE_TOKEN. Check the project and token status.");
+  }
+  if (!response.ok) throw new Error("Unable to check report history.");
   const { history } = await response.json();
   const matches = history.filter(
     ({ name }) =>
@@ -201,6 +215,11 @@ async function previousPublication(origin, env, m) {
 }
 
 export async function publishCI(env, dirs) {
+  env = {
+    ...env,
+    ALLURE_TOKEN: env.ALLURE_TOKEN?.trim(),
+    ALLURE_REPORT_URL: env.ALLURE_REPORT_URL?.trim(),
+  };
   if (!env.ALLURE_TOKEN || !env.ALLURE_REPORT_URL) {
     console.error("Configure ALLURE_TOKEN and ALLURE_REPORT_URL before publishing.");
     return 1;
@@ -212,7 +231,16 @@ export async function publishCI(env, dirs) {
     return 0;
   } catch (error) {
     // Never forward CLI output, URL parser errors, or server responses to Actions.
-    if (error.message === "Report uploaded, but CI metadata could not be saved.") {
+    if (
+      [
+        "ALLURE_REPORT_URL must be an HTTPS origin without a path, query or fragment.",
+        "ALLURE_TOKEN must be the complete project publishing token.",
+        "Unable to reach the report server. Check DNS, TLS and network access.",
+        "The report server rejected ALLURE_TOKEN. Check the project and token status.",
+        "Unable to check report history.",
+        "Report uploaded, but CI metadata could not be saved.",
+      ].includes(error.message)
+    ) {
       console.error(error.message);
     } else if (error.message === "Report origin mismatch") {
       console.error("ALLURE_REPORT_URL does not match the project token.");

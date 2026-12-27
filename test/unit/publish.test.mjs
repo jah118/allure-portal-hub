@@ -624,6 +624,11 @@ test("private CI validates both secrets before sending data and keeps diagnostic
     assert.equal(await publishCI({ ...env, ALLURE_TOKEN: value }, []), 1);
   }
   assert.equal(calls.mock.callCount(), 0);
+  assert.ok(errors.mock.calls.some((c) => c.arguments[0].includes("must be an HTTPS origin")));
+  assert.ok(
+    errors.mock.calls.some((c) => c.arguments[0].includes("complete project publishing token")),
+  );
+  assert.ok(errors.mock.calls.some((c) => c.arguments[0].includes("does not match")));
   assert.doesNotMatch(
     JSON.stringify(errors.mock.calls.map((c) => c.arguments)),
     /private\.example|ars1/,
@@ -662,6 +667,9 @@ test("a metadata retry reuses the same publication and hides server errors", asy
   assert.equal(calls.mock.callCount(), 4);
   assert.equal(calls.mock.calls[3].arguments[0], origin + "/api/reports/existing/metadata");
   assert.doesNotMatch(logs.mock.calls[0].arguments[0], /private\.example|ars1/);
+  calls.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  assert.equal(await publishCI({ ...env, GITHUB_RUN_ATTEMPT: "1" }, []), 1);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /rejected ALLURE_TOKEN/);
 });
 
 test("missing publishing secrets skip only when explicitly requested", async () => {
