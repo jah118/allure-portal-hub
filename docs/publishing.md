@@ -2,7 +2,8 @@
 
 Create a project in the portal, create a token in its settings, and save it as `ALLURE_TOKEN`.
 The settings also show how to publish from GitHub, GitLab, Gitea / Forgejo, and Woodpecker, with the step ready to copy.
-The token's report address must be reachable from the publisher. In hosted CI, `localhost` is the runner.
+The token embeds the report origin from `REPORT_BASE_URL`. The publisher must reach that origin.
+The dashboard uses `BASE_URL`. In hosted CI, `localhost` is the runner.
 Set your deployed `REPORT_BASE_URL` before creating tokens; changing it requires replacement tokens.
 
 ## Publish locally
@@ -62,8 +63,7 @@ Local publishing does not discover PRs or push branches. For Gitea/Forgejo PR co
 
 The hub's publisher is [ci/publish.mjs](../ci/publish.mjs). It generates and uploads the report,
 records CI metadata in the portal, and optionally updates a PR comment. Run it through this repository's
-composite action, the `allure-portal-hub-ci` container image, or Node directly. The GitHub example uses
-the official Allure CLI and action instead.
+composite action, the `allure-portal-hub-ci` container image, or Node directly. For GitHub, start with the action in project settings.
 
 1. Copy an example below into your test repository's CI configuration.
 2. Replace any `VERSION` in it with a [release](https://github.com/jah118/allure-portal-hub/releases).
@@ -88,9 +88,12 @@ For another CI system, use the [custom CI example](#other-ci-systems) below.
   repository and use the mirror's address. Keep the same-repository PR guard.
   For comments, pass a bot token with `read:user` and `write:issue` scopes as `comment-token`.
   Serialize concurrent runs for the same PR to avoid duplicate first comments.
-- **GitHub:** add the pinned `allure` CLI to your test project's lockfile and copy
-  [ci/allurerc.mjs](../ci/allurerc.mjs) to `allurerc.mjs`. The example publishes with the CLI, then uses
-  the official `allure-action` for comments and checks with `GITHUB_TOKEN`.
+- **GitHub:** copy the hub action from project settings for commit, build, PR link, PR number, and target branch
+  metadata. It accepts one results directory. To combine several directories, run the Node helper with each path.
+  For optional PR comments and checks, the [CLI example](examples/github-actions.yaml) uses the official
+  `allure-action` with `GITHUB_TOKEN`. Pin `allure` in your lockfile and copy [ci/allurerc.mjs](../ci/allurerc.mjs)
+  to your test project. The CLI records the PR link but omits the PR number and target branch in the portal.
+  Both paths skip publishing on fork and Dependabot runs.
 - **GitLab:** keep the empty image entry point and the test job's result artifacts.
   GitLab protects new variables by default, so only protected branches can publish. To publish from other branches
   or comment on merge requests, turn off **Protect variable**. Everyone who can push can then read the tokens, and
@@ -253,7 +256,10 @@ and `historyLimit` (default 10). History comes from the server, so `historyPath`
 copy Allure 2 history directories. `allureService.private` applies only to Allure TestOps and has no effect here.
 PR reports use the source branch and compare against the target branch; other branches fall back to main-branch history.
 
-The helper prints the live URL, then updates metadata and writes `summary.md` in the output directory.
+The helper prints the live URL, then updates metadata and writes a linked `summary.md` in the output directory.
+Disabling comments leaves these links in place. Review CI logs and artifacts before sharing them.
+The hub's [own CI](development.md#test-reports) uses an extra destination check and hides publisher output.
+Ordinary projects need only the project token.
 A later metadata/comment failure can leave a published report while failing the step. Generation and quality-gate
 failures also return a failing exit status. Empty results are allowed; enforce required test artifacts in the test job.
 

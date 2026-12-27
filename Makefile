@@ -104,13 +104,7 @@ test-race: ## Run Go tests with the race detector (needs cgo)
 FUZZTIME ?= 30s
 .PHONY: fuzz
 fuzz: ## Fuzz every Go fuzz target for FUZZTIME each (default 30s)
-	@files=$$(git grep -l '^func Fuzz' -- '*_test.go') || { echo "No Go fuzz targets found" >&2; exit 1; }; \
-	for file in $$files; do \
-		for target in $$(sed -n 's/^func \(Fuzz[A-Za-z0-9_]*\).*/\1/p' "$$file"); do \
-			echo "Fuzzing $$target in $$file"; \
-			go test -run '^$$' -fuzz "^$$target\$$" -fuzztime "$(FUZZTIME)" "./$$(dirname "$$file")" || exit 1; \
-		done; \
-	done
+	node ci/fuzz.mjs "$(FUZZTIME)"
 
 .PHONY: test-integration
 test-integration: build ## Publish real reports to a built Storage checkout (see README)

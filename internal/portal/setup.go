@@ -47,7 +47,7 @@ func newCIGuide(project model.Project, version string) ciGuide {
 			StepPlace:   "step after the tests in your workflow",
 			// GitHub withholds repository secrets from Dependabot, so its runs cannot publish.
 			Step: actionStep(strings.TrimPrefix(hubRepository, "https://github.com/")+"@"+version,
-				"github.actor != 'dependabot[bot]' && "),
+				"github.actor != 'dependabot[bot]' && github.event.sender.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && "),
 			Example: "github-actions.yaml",
 		},
 		{
@@ -108,7 +108,7 @@ func newCIGuide(project model.Project, version string) ciGuide {
 // actionStep runs this repository's composite action. It skips pull requests from forks, which get no token.
 func actionStep(uses, condition string) string {
 	return `- name: Publish Allure
-  if: ${{ always() && ` + condition + `(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+  if: ${{ !cancelled() && ` + condition + `(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
   uses: ` + uses + `
   with:
     token: ${{ secrets.ALLURE_TOKEN }}

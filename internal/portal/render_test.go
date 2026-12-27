@@ -138,6 +138,17 @@ func TestCIGuidePinsThisRelease(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := html.UnescapeString(rendered.String())
+		for _, want := range []string{
+			"github.actor != 'dependabot[bot]'",
+			"github.event.pull_request.head.repo.full_name == github.repository",
+			"with the Allure CLI and optional PR comments",
+			"The token contains the report address",
+			"Publishing can print report links in logs",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: missing CI guidance %q", version, want)
+			}
+		}
 		for _, publisher := range []string{
 			"uses: jah118/allure-portal-hub@",
 			"uses: https://github.com/jah118/allure-portal-hub@",

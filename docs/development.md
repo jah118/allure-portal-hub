@@ -132,8 +132,31 @@ See [releasing](releasing.md) to publish images.
 
 ### Test reports
 
-The Actions run summary links to one standalone Allure HTML report for the Go and Node unit
-tests and the browser tests. Open it in the browser from the summary or download it within 30 days.
+The main CI workflow combines Go unit tests, Node.js tests, Playwright, each Go fuzz target,
+and container checks on amd64 and arm64. Open the standalone HTML report from the Actions summary
+within 30 days. The report shows which attempt supplied each result. A rerun of one job uses the
+earlier results for jobs that did not rerun. Missing results fail the check. Browser logs, traces,
+and failing fuzz inputs stay in their diagnostic artifacts. Only approved screenshots enter the report.
+
+### Publishing this repository's tests
+
+Before enabling the workflow, configure these repository secrets under **Settings → Secrets and variables → Actions**.
+
+- `ALLURE_TOKEN` is the project's publishing token.
+- `ALLURE_REPORT_URL` is the HTTPS origin configured as `REPORT_BASE_URL` in the deployment.
+  The token must contain this same origin. Use the report server address without a path.
+
+CI publishes one report per test attempt on trusted branch pushes, same-repository PRs, manual runs
+on main, and validated releases. Push and PR runs have separate labels. Fork and Dependabot runs
+keep the downloadable report and skip the upload. Only the publishing step receives the secrets.
+It prints a status without a portal link. Reports and metadata are public by default.
+
+Failed tests still publish available results. A missing secret, address mismatch, upload error, or
+failed metadata update fails CI and blocks releases. Check the portal for the run and attempt before
+retrying an uncertain upload. If the report is already in branch history, rerun the report job to
+retry metadata. Rerun all jobs if earlier artifacts have expired.
+
+### GitHub Pages
 
 [Allure Pages](../.github/workflows/allure-pages.yaml) publishes one report after a successful
 push CI run whose commit still matches the tip of `main`. Before enabling the site, check that

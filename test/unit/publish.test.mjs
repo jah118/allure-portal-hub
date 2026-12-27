@@ -7,7 +7,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createReportContext } from "@allurereport/ci/report-context";
-import { publish, publishedReport, updatePrSummary } from "../../ci/publish.mjs";
+import {
+  checkedOrigin,
+  publish,
+  publishCI,
+  publishedReport,
+  updatePrSummary,
+} from "../../ci/publish.mjs";
 import { updateComment } from "../../ci/lib/gitea.mjs";
 import {
   allureMetadata,
@@ -589,6 +595,88 @@ test("Gitea rejects failed identity lookups before changing comments", async () 
   );
   assert.equal(calls, 1);
 });
+test("private CI validates both secrets before sending data and keeps diagnostics private", async (t) => {
+  const origin = "https://private.example";
+  const token = (url) => `ars1.${Buffer.from(JSON.stringify({ url })).toString("base64url")}.test`;
+  const env = { ALLURE_TOKEN: token(origin), ALLURE_REPORT_URL: origin + "/" };
+  assert.equal(checkedOrigin(env), origin);
+  const calls = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error(origin);
+  });
+  const errors = t.mock.method(console, "error", () => {});
+  for (const url of [
+    "",
+    "http://private.example",
+    "https://wrong.example",
+    origin + "/x",
+    origin + "?",
+    origin + "#",
+    "https://user@private.example",
+  ]) {
+    assert.equal(await publishCI({ ...env, ALLURE_REPORT_URL: url }, []), 1);
+  }
+  for (const value of [
+    "",
+    "malformed",
+    token(origin + "/?query"),
+    token("https://wrong.example"),
+  ]) {
+    assert.equal(await publishCI({ ...env, ALLURE_TOKEN: value }, []), 1);
+  }
+  assert.equal(calls.mock.callCount(), 0);
+  assert.ok(errors.mock.calls.some((c) => c.arguments[0].includes("must be an HTTPS origin")));
+  assert.ok(
+    errors.mock.calls.some((c) => c.arguments[0].includes("complete project publishing token")),
+  );
+  assert.ok(errors.mock.calls.some((c) => c.arguments[0].includes("does not match")));
+  assert.doesNotMatch(
+    JSON.stringify(errors.mock.calls.map((c) => c.arguments)),
+    /private\.example|ars1/,
+  );
+});
+
+test("a metadata retry reuses the same publication and hides server errors", async (t) => {
+  const origin = "https://private.example";
+  const name = "Push · run 42 · attempt 1";
+  const env = {
+    ALLURE_TOKEN: `ars1.${Buffer.from(JSON.stringify({ url: origin })).toString("base64url")}.test`,
+    ALLURE_REPORT_URL: origin,
+    ALLURE_REPORT_NAME: name,
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_REPOSITORY: "team/app",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REF_NAME: "main",
+    GITHUB_RUN_ID: "42",
+    GITHUB_SHA: "abc",
+    ALLURE_OUTPUT: await mkdtemp(join(tmpdir(), "allure-retry-")),
+  };
+  t.after(() => rm(env.ALLURE_OUTPUT, { recursive: true, force: true }));
+  const errors = t.mock.method(console, "error", () => {});
+  const logs = t.mock.method(console, "log", () => {});
+  let saved = false;
+  const calls = t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).includes("/api/history"))
+      return Response.json({ history: [{ name: name + " – publish #42", uuid: "existing" }] });
+    if (!saved) throw new Error(origin);
+    return Response.json({ saved: true });
+  });
+  assert.equal(await publishCI(env, []), 1);
+  assert.match(errors.mock.calls[0].arguments[0], /^Report uploaded, but CI metadata/);
+  saved = true;
+  assert.equal(await publishCI(env, []), 0);
+  assert.equal(calls.mock.callCount(), 4);
+  assert.equal(calls.mock.calls[3].arguments[0], origin + "/api/reports/existing/metadata");
+  assert.doesNotMatch(logs.mock.calls[0].arguments[0], /private\.example|ars1/);
+  calls.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  assert.equal(await publishCI({ ...env, GITHUB_RUN_ATTEMPT: "1" }, []), 1);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /rejected ALLURE_TOKEN/);
+  calls.mock.mockImplementation(
+    async () => new Response(null, { status: 403, headers: { "cf-mitigated": "challenge" } }),
+  );
+  assert.equal(await publishCI({ ...env, GITHUB_RUN_ATTEMPT: "1" }, []), 1);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /^Cloudflare challenged/);
+});
+
 test("missing publishing secrets skip only when explicitly requested", async () => {
   await assert.rejects(publish({}, []), /ALLURE_TOKEN is required/);
   assert.equal(await publish({ ALLURE_SKIP_WITHOUT_TOKEN: "true" }, []), 0);

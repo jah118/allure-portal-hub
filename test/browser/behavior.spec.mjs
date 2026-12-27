@@ -1,14 +1,22 @@
 // Behavior only a real browser shows, beyond the workflows in smoke.spec.mjs.
 import { confirm, expect, signIn, test } from "./fixtures.mjs";
 
-test("an invalid slug shows its hint and blocks submission", async ({ page }) => {
+test("an invalid slug shows its hint and blocks submission", async ({ page }, info) => {
   const hint = page.getByText("Use 1–63 lowercase letters");
   const slug = page.getByLabel("Project slug");
   await page.goto("/admin/projects/new");
   await page.getByLabel("Project name").fill("Never created");
   await expect(hint).toBeHidden();
   await slug.fill("Not a slug");
-  await expect(hint).toBeVisible();
+  try {
+    await expect(hint).toBeVisible();
+  } catch (error) {
+    // This form contains only fixed test data. Capture the slug field, never the session or token views.
+    const field = slug.locator("..");
+    const body = await field.screenshot({ timeout: 2000 }).catch(() => undefined);
+    if (body) await info.attach("Public slug field", { body, contentType: "image/png" });
+    throw error;
+  }
 
   await page.getByRole("button", { name: "Create project" }).click();
   // A blocked submission focuses the invalid field; a sent one would replace the page.
