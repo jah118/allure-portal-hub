@@ -61,6 +61,9 @@ jobs:
   verify:
     needs: validate
     uses: ./.github/workflows/ci.yaml
+    secrets:
+      ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+      ALLURE_REPORT_URL: ${{ secrets.ALLURE_REPORT_URL }}
   publish:
     needs: verify
     runs-on: ubuntu-24.04

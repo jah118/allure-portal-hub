@@ -23,12 +23,13 @@
         </li>
       </ol>
       <p class="muted">Or start from a <a href="{{$.CI.Docs}}examples/{{.Example}}" rel="noreferrer">complete pipeline ↗</a>
-        that can also comment on pull requests.</p>
+        {{if eq .ID "github"}}with the Allure CLI and optional PR comments. The step above also records the PR
+        number and target branch. Both skip forks and Dependabot.{{else}}that can also comment on pull requests.{{end}}</p>
     </div>
     {{- end}}
   </fieldset>
-  <p class="muted">Reports go to <code>{{.ReportOrigin}}</code>, so your CI must be able to reach it. Reports and
-    attachments are public. Give tokens only to pipelines you trust.</p>
+  <p class="muted">The token contains the report address <code>{{.ReportOrigin}}</code>. Your runner must reach it.
+    Reports and attachments are public. Publishing can print report links in logs. Give tokens only to pipelines you trust.</p>
   <p class="muted">For another CI system or your own machine, see <a href="{{.CI.Docs}}publishing.md" rel="noreferrer">Publish
     reports ↗</a>.</p>
 </section>

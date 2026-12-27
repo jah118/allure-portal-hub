@@ -5,7 +5,7 @@
 [![CI](https://github.com/jah118/allure-portal-hub/actions/workflows/ci.yaml/badge.svg)](https://github.com/jah118/allure-portal-hub/actions/workflows/ci.yaml)
 [![CodeQL](https://github.com/jah118/allure-portal-hub/actions/workflows/codeql.yaml/badge.svg)](https://github.com/jah118/allure-portal-hub/actions/workflows/codeql.yaml)
 [![Coverage](https://img.shields.io/endpoint?url=https://jah118.github.io/allure-portal-hub/coverage.json)](https://jah118.github.io/allure-portal-hub/)
-[![Allure report](https://img.shields.io/badge/Allure-report-orange)](https://jah118.github.io/allure-portal-hub/)
+[![Allure report on GitHub Pages](https://img.shields.io/badge/Allure-GitHub%20Pages-orange)](https://jah118.github.io/allure-portal-hub/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jah118/allure-portal-hub/badge)](https://scorecard.dev/viewer/?uri=github.com/jah118/allure-portal-hub)
 [![Go version](https://img.shields.io/github/go-mod/go-version/jah118/allure-portal-hub)](go.mod)
 [![Release](https://img.shields.io/github/v/release/jah118/allure-portal-hub)](https://github.com/jah118/allure-portal-hub/releases/latest)
@@ -136,15 +136,21 @@ The project's settings show the steps for your CI, with the publishing step read
 | Platform                | Publishing                                         | Token secret   | Example                                       |
 | ----------------------- | -------------------------------------------------- | -------------- | --------------------------------------------- |
 | Gitea / Forgejo Actions | Composite action from this repository              | `ALLURE_TOKEN` | [Workflow](docs/examples/gitea-actions.yaml)  |
-| GitHub Actions          | Allure CLI; official action for PR comments/checks | `ALLURE_TOKEN` | [Workflow](docs/examples/github-actions.yaml) |
+| GitHub Actions          | Hub action for PR metadata, CLI for optional comments | `ALLURE_TOKEN` | [Workflow](docs/examples/github-actions.yaml) |
 | GitLab CI               | Publisher container                                | `ALLURE_TOKEN` | [Pipeline](docs/examples/gitlab-ci.yaml)      |
 | Woodpecker              | Publisher container                                | `allure_token` | [Pipeline](docs/examples/woodpecker.yaml)     |
 
-For GitHub, include a pinned `allure` CLI in your test project's lockfile and copy
-[ci/allurerc.mjs](ci/allurerc.mjs) to `allurerc.mjs` in that project.
-This repository's composite action also runs on GitHub, checked by the [Action workflow](.github/workflows/action.yaml).
-That workflow's bot comment summarizes a one-test publication smoke test. It omits report links
-because its disposable portal is only reachable inside the runner; deployed reports keep their links.
+**GitHub Actions.** Start with the hub action in project settings. It records the PR number and target branch
+alongside the commit, CI run, and PR link. The [CLI example](docs/examples/github-actions.yaml) records the
+PR link and uses the official Allure action for optional comments and checks. It requires a pinned
+`allure` dependency and a copy of [ci/allurerc.mjs](ci/allurerc.mjs) in your test project.
+Both paths skip fork and Dependabot runs. The [Action workflow](.github/workflows/action.yaml) tests both
+against a disposable portal.
+
+The publisher prints the report URL and saves a linked summary even when comments are disabled.
+Review logs and artifacts before sharing them. The README badge points to this repository's
+[optional GitHub Pages report](docs/development.md#test-reports).
+
 GitHub limits:
 
 - The CLI example and the composite action publish tags as GitHub builds. They put the tag in `GITHUB_HEAD_REF`
@@ -158,7 +164,8 @@ GitLab limits:
 - Merge requests from forks run in the fork without your CI/CD variables, so the `allure` job fails with
   `ALLURE_TOKEN is required` and nothing is published. Set `ALLURE_SKIP_WITHOUT_TOKEN: "true"` on the job to skip instead.
 
-**The report address must be reachable from the runner.** In hosted CI, `localhost` means the runner.
+**The token includes the report address** from `REPORT_BASE_URL`. The runner must reach that address.
+In hosted CI, `localhost` means the runner. The dashboard uses `BASE_URL`.
 Set a deployed `REPORT_BASE_URL` before creating tokens; changing it requires replacement tokens.
 
 PR comments are optional. Gitea/Forgejo and GitLab use an extra comment credential; GitHub uses `GITHUB_TOKEN`.

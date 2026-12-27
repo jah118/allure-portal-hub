@@ -10,7 +10,14 @@ on:
         default: 5m
   # CI runs a short pass on every change.
   workflow_call:
+    outputs:
+      attempt:
+        description: Attempt that ran the fuzz targets
+        value: ${{ jobs.fuzz.outputs.attempt }}
     inputs:
+      collect_results:
+        type: boolean
+        default: false
       fuzztime:
         type: string
         default: 30s
@@ -19,14 +26,22 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-24.04
+    outputs:
+      attempt: ${{ steps.attempt.outputs.number }}
     timeout-minutes: 60
     steps:
+      - id: attempt
+        run: echo "number=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Locate the fuzz corpus
         id: corpus
         run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
@@ -43,6 +58,15 @@ jobs:
           make fuzz FUZZTIME="$FUZZTIME"
         env:
           FUZZTIME: ${{ inputs.fuzztime || '5m' }}
+          ALLURE_RESULTS_DIR: ${{ inputs.collect_results && format('{0}/fuzz-results', runner.temp) || '' }}
+      - name: Upload fuzz results for CI
+        if: ${{ !cancelled() && inputs.collect_results }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-fuzz-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fuzz-results
+          retention-days: 30
+          if-no-files-found: error
       - name: Collect new failures without committed regression seeds
         if: failure() && steps.fuzz.outcome == 'failure'
         run: |

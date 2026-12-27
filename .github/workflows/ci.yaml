@@ -1,22 +1,35 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
   # Lets the release workflow verify the tagged commit with these same checks.
   workflow_call:
+    secrets:
+      ALLURE_TOKEN:
+        required: false
+      ALLURE_REPORT_URL:
+        required: false
+      DOCKERHUB_USER:
+        required: false
+      DOCKERHUB_PAT:
+        required: false
 permissions:
   contents: read
 concurrency:
-  # Called from Release, github.* describes the caller, so the group stays per tag.
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Keep every push. Superseded pull request checks can still be cancelled.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
     runs-on: ubuntu-24.04
+    outputs:
+      attempt: ${{ steps.attempt.outputs.number }}
     timeout-minutes: 25
     steps:
+      - id: attempt
+        run: echo "number=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         env:
@@ -68,78 +81,25 @@ jobs:
           include-hidden-files: true
           retention-days: 7
           overwrite: true
-      - name: Generate combined Allure report
+      - name: Collect unit and browser results
         if: "!cancelled()"
-        id: report
         run: |
-          results=()
-          go_results="$RUNNER_TEMP/allure-results/go"
-          node_results="$RUNNER_TEMP/allure-results/node"
-          browser_results="$RUNNER_TEMP/allure-results/browser"
-          if grep -q '<testcase ' "$go_results/go-junit.xml" 2>/dev/null; then
-            results+=("$go_results")
-            echo "go=true" >> "$GITHUB_OUTPUT"
+          missing=0
+          for suite in go node browser; do
+            node ci/results.mjs collect "$suite" "$RUNNER_TEMP/allure-results/$suite" "$RUNNER_TEMP/public-results/$suite" || missing=1
+          done
+          if [[ -s "$RUNNER_TEMP/go-cover.out" ]]; then
+            echo "Go coverage · $(go tool cover -func="$RUNNER_TEMP/go-cover.out" | awk 'END {print $NF}')" >> "$GITHUB_STEP_SUMMARY"
           fi
-          if compgen -G "$node_results/*-result.json" >/dev/null; then
-            results+=("$node_results")
-            echo "node=true" >> "$GITHUB_OUTPUT"
-          fi
-          if compgen -G "$browser_results/*-result.json" >/dev/null; then
-            results+=("$browser_results")
-            echo "browser=true" >> "$GITHUB_OUTPUT"
-          fi
-          if (( ${#results[@]} )); then
-            npx --no-install allure awesome --single-file --name 'Tests' \
-              --output "$RUNNER_TEMP/allure-report" "${results[@]}"
-            mv "$RUNNER_TEMP/allure-report/index.html" "$RUNNER_TEMP/allure-report/allure-report.html"
-            echo "html=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Upload standalone Allure report
-        if: ${{ !cancelled() && steps.report.outputs.html == 'true' }}
-        id: html
+          exit "$missing"
+      - name: Upload unit and browser results
+        if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: allure-report.html
-          path: ${{ runner.temp }}/allure-report/allure-report.html
-          archive: false
+          name: results-checks-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-results
           retention-days: 30
-          overwrite: true
           if-no-files-found: error
-      - name: Summarize tests
-        if: "!cancelled()"
-        env:
-          GO_RESULTS: ${{ steps.report.outputs.go }}
-          NODE_RESULTS: ${{ steps.report.outputs.node }}
-          BROWSER_RESULTS: ${{ steps.report.outputs.browser }}
-          GO_OUTCOME: ${{ steps.go-tests.outcome }}
-          NODE_OUTCOME: ${{ steps.node-tests.outcome }}
-          BROWSER_OUTCOME: ${{ steps.browser-tests.outcome }}
-          REPORT_URL: ${{ steps.html.outputs.artifact-url }}
-        run: |
-          summary="$RUNNER_TEMP/allure-report/summary.json"
-          {
-            echo '## Tests'
-            echo
-            if [[ -s "$summary" ]]; then
-              jq -j '.stats | "**\(.total) tests** · \(.passed // 0) passed · \(.failed // 0) failed · \(.broken // 0) broken · \(.skipped // 0) skipped · \(.unknown // 0) unknown"' "$summary"
-            fi
-            if [[ -n "$REPORT_URL" ]]; then
-              printf ' · [Full Allure report](%s)' "$REPORT_URL"
-            else
-              printf '\nFull Allure report unavailable.'
-            fi
-            printf '\n\n'
-            printf -- '- Go suite: %s\n' "$GO_OUTCOME"
-            if [[ -s "$RUNNER_TEMP/go-cover.out" ]]; then
-              printf -- '- Go coverage: %s of statements\n' "$(go tool cover -func="$RUNNER_TEMP/go-cover.out" | awk 'END {print $NF}')"
-            fi
-            printf -- '- Node suite: %s\n' "$NODE_OUTCOME"
-            printf -- '- Browser suite: %s\n' "$BROWSER_OUTCOME"
-            if [[ "$GO_RESULTS" != true ]]; then echo '- Go results missing.'; fi
-            if [[ "$NODE_RESULTS" != true ]]; then echo '- Node results missing.'; fi
-            if [[ "$BROWSER_RESULTS" != true ]]; then echo '- Browser results missing.'; fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$GO_RESULTS" == true && "$NODE_RESULTS" == true && "$BROWSER_RESULTS" == true ]]
       # Allure Pages publishes this next to the report for the README's coverage badge.
       - name: Write coverage badge
         if: ${{ !cancelled() && github.event_name == 'push' }}
@@ -165,13 +125,22 @@ jobs:
       - run: npm audit --audit-level=high
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
   containers:
+    outputs:
+      amd64: ${{ matrix.arch == 'amd64' && steps.attempt.outputs.number || '' }}
+      arm64: ${{ matrix.arch == 'arm64' && steps.attempt.outputs.number || '' }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
+      - id: attempt
+        run: echo "number=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Report Storage is published for linux/amd64 only.
       - if: runner.arch == 'ARM64'
@@ -184,8 +153,114 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:containers
+        env:
+          ALLURE_RESULTS_DIR: ${{ runner.temp }}/container-results
+      - name: Collect container results
+        if: "!cancelled()"
+        run: node ci/results.mjs collect "${{ matrix.arch }}" "$RUNNER_TEMP/container-results" "$RUNNER_TEMP/public-results"
+      - name: Upload container results
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-results
+          retention-days: 30
+          if-no-files-found: error
   fuzz:
     uses: ./.github/workflows/fuzz.yaml
+    with:
+      collect_results: true
+  report:
+    needs: [checks, fuzz, containers]
+    if: "!cancelled()"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Download test results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          path: ${{ runner.temp }}/bundles
+      - name: Assemble test results
+        id: assemble
+        if: "!cancelled()"
+        env:
+          CHECKS_ATTEMPT: ${{ needs.checks.outputs.attempt }}
+          FUZZ_ATTEMPT: ${{ needs.fuzz.outputs.attempt }}
+          AMD64_ATTEMPT: ${{ needs.containers.outputs.amd64 }}
+          ARM64_ATTEMPT: ${{ needs.containers.outputs.arm64 }}
+        run: node ci/results.mjs assemble "$RUNNER_TEMP/bundles" "$RUNNER_TEMP/combined"
+      - name: Generate combined Allure report
+        if: ${{ !cancelled() && steps.assemble.outputs.name != '' }}
+        id: report
+        env:
+          REPORT_NAME: ${{ steps.assemble.outputs.name }}
+        run: |
+          npx --no-install allure awesome --single-file --name "$REPORT_NAME" \
+            --output "$RUNNER_TEMP/allure-report" "$RUNNER_TEMP/combined"
+          mv "$RUNNER_TEMP/allure-report/index.html" "$RUNNER_TEMP/allure-report/allure-report.html"
+          echo "html=true" >> "$GITHUB_OUTPUT"
+      - name: Upload standalone Allure report
+        if: ${{ !cancelled() && steps.report.outputs.html == 'true' }}
+        id: html
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-report.html
+          path: ${{ runner.temp }}/allure-report/allure-report.html
+          archive: false
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
+      - name: Summarize tests
+        if: "!cancelled()"
+        env:
+          REPORT_URL: ${{ steps.html.outputs.artifact-url }}
+        run: |
+          summary="$RUNNER_TEMP/allure-report/summary.json"
+          {
+            echo '## Tests'
+            echo
+            if [[ -s "$summary" ]]; then
+              jq -j '.stats | "**\(.total) tests** · \(.passed // 0) passed · \(.failed // 0) failed · \(.broken // 0) broken · \(.skipped // 0) skipped · \(.unknown // 0) unknown"' "$summary"
+            fi
+            if [[ -n "$REPORT_URL" ]]; then
+              printf ' · [Full Allure report](%s)' "$REPORT_URL"
+            else
+              printf '\nFull Allure report unavailable.'
+            fi
+            printf '\n\n'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish to Allure
+        id: publish
+        if: >-
+          !cancelled() && steps.assemble.outputs.name != '' &&
+          github.repository == 'jah118/allure-portal-hub' &&
+          github.actor != 'dependabot[bot]' && github.event.sender.login != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' ||
+            (github.event.pull_request.head.repo.full_name == github.repository &&
+             github.event.pull_request.user.login != 'dependabot[bot]')) &&
+          (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        env:
+          ALLURE_PRIVATE_CI: 'true'
+          ALLURE_REPORT_NAME: ${{ steps.assemble.outputs.name }}
+          ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+          ALLURE_REPORT_URL: ${{ secrets.ALLURE_REPORT_URL }}
+        run: |
+          export ALLURE_OUTPUT="$(mktemp -d "$RUNNER_TEMP/publish.XXXXXXXX")"
+          node ci/publish.mjs "$RUNNER_TEMP/combined"
+      - name: Record publication exemption
+        if: ${{ !cancelled() && steps.publish.outcome == 'skipped' && steps.assemble.outputs.name != '' }}
+        run: echo "Portal publishing skipped for this event." >> "$GITHUB_STEP_SUMMARY"
   image-scan:
     name: Docker Scout image scan
     runs-on: ubuntu-24.04
@@ -243,7 +318,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [checks, fuzz, containers, image-scan]
+    needs: [checks, fuzz, containers, image-scan, report]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

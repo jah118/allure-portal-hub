@@ -112,6 +112,15 @@ const git = (method, body) => ({
   headers: { Authorization: `token ${gitToken}`, "Content-Type": "application/json" },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
+const start = Date.now();
+const steps = [];
+function step(name) {
+  const previous = steps.at(-1);
+  if (previous) Object.assign(previous, { status: "passed", stop: Date.now() });
+  steps.push({ name, start: Date.now() });
+}
+
+step("Start Compose and verify health");
 try {
   await writeFile(
     join(dir, "compose.env"),
@@ -149,6 +158,7 @@ try {
       assert.equal((await fetch(`${origin}/metrics`, { redirect: "manual" })).status, 404);
     }
   }
+  step("Check administrator and developer permissions");
   const login = await fetch(`${portal}/login`, {
     method: "POST",
     headers: { Origin: portal, "Content-Type": "application/x-www-form-urlencoded" },
@@ -236,6 +246,7 @@ try {
       admin("POST", { name: "Real CI container" }),
     )
   ).token;
+  step("Set up Gitea and pull request credentials");
   console.log("Starting a disposable Gitea instance…");
   await docker([
     "run",
@@ -447,6 +458,7 @@ try {
     return remote.pathname.split("/")[1];
   }
 
+  step("Publish reports, compare history and update Gitea comments");
   console.log("Publishing from the CI container with both runner environments…");
   await publish("woodpecker", "main");
   const reportId = await publish("woodpecker", "feature/pr", String(pr.number));
@@ -477,6 +489,7 @@ try {
   assert.equal(projectRuns.length, 3);
   assert.equal(projectRuns[0].metadata.prNumber, String(pr.number));
 
+  step("Verify Forgejo and GitLab metadata");
   console.log("Publishing with simulated GitLab CI and Forgejo Actions environments…");
   await publish("forgejo", "feature/pr", String(pr.number));
   comments = await json(
@@ -502,6 +515,7 @@ try {
     assert.match(scrape, /^allure_hub_publications_total 5$/m);
     assert.match(scrape, /^allure_hub_upload_bytes_total\{type="report"\} [1-9]/m);
   }
+  step("Restart the portal and revoke the publishing token");
   await docker([...compose, "restart", "portal"]);
   await ready(`${portal}/healthz`);
   assert.equal((await fetch(`${reports}/${reportId}/awesome/index.html`)).status, 200);
@@ -518,11 +532,32 @@ try {
   console.log(
     "Container integration passed: Compose health, admin/developer permissions, disabled sessions, Woodpecker/Gitea and simulated Forgejo/GitLab publication, real Gitea PR comments with scoped credentials, performance metric history, restart and revocation.",
   );
+  Object.assign(steps.at(-1), { status: "passed", stop: Date.now() });
 } catch (error) {
+  const status = error instanceof assert.AssertionError ? "failed" : "broken";
+  Object.assign(steps.at(-1), {
+    status,
+    stop: Date.now(),
+    statusDetails: { message: error.name, trace: error.stack },
+  });
   await docker(["logs", "--tail", "25", gitea]).catch(() => {});
   console.error(output.slice(-3).join("\n").slice(-10000));
   throw error;
 } finally {
+  const outputDir = process.env.ALLURE_RESULTS_DIR;
+  if (outputDir) {
+    const name = "Container integration · " + process.arch;
+    const result = {
+      name,
+      fullName: name,
+      start,
+      stop: Date.now(),
+      status: steps.at(-1).status,
+      steps,
+    };
+    await mkdir(outputDir, { recursive: true });
+    await writeFile(join(outputDir, randomUUID() + "-result.json"), JSON.stringify(result));
+  }
   await docker(["rm", "-f", "-v", gitea]).catch(() => {});
   await docker([...compose, "down", "-v", "--remove-orphans"]).catch(console.error);
   if (!published.portal) await docker(["image", "rm", image, portalImage]).catch(() => {});
